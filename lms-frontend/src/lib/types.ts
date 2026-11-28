@@ -228,3 +228,27 @@ export interface StudentDetail {
   guardianConsentAt: string | null;
   note: StudentNote;
 }
+
+/** 반에 올린 유튜브 강의 */
+export interface Lecture {
+  id: number;
+  classroomId: number;
+  classroomName: string;
+  title: string;
+  videoId: string;
+  description: string | null;
+  createdAt: string;
+}
+
+/** 반에 넣을 학생 고르기 한 줄. myClassroomNames: 이 선생님의 다른 반 중 이미 다니는 반 */
+export interface CandidateRow {
+  id: number;
+  loginId: string;
+  name: string;
+  myClassroomNames: string[];
+}
+
+export interface CandidatePage {
+  items: CandidateRow[];
+  hasMore: boolean;
+}

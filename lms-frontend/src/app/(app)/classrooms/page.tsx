@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button, Empty, ErrorNote, Input, Loading, PageTitle, Sheet } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
@@ -10,6 +11,7 @@ import { useApi } from "@/lib/useApi";
 
 export default function ClassroomsPage() {
   const { me, refresh } = useSession();
+  const router = useRouter();
   const isTeacher = me.role !== "STUDENT";
   const list = useApi<Classroom[]>("/classrooms");
   const [name, setName] = useState("");
@@ -23,10 +25,11 @@ export default function ClassroomsPage() {
     setBusy(true);
     setError(null);
     try {
-      await api("/classrooms", { method: "POST", body: { name: name.trim() } });
+      const created = await api<Classroom>("/classrooms", { method: "POST", body: { name: name.trim() } });
       setName("");
-      await list.reload();
       refresh();
+      // 새 반에 바로 학생을 불러올 수 있게 반 화면으로 이동한다
+      router.push(`/classrooms/${created.id}?addStudents=1`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "반을 만들지 못했어요.");
     } finally {

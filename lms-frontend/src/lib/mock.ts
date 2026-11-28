@@ -3,13 +3,16 @@
 // 로그인: 학생 student1, 선생님 teacher1 (비밀번호는 아무거나)
 
 import { ApiError } from "./api";
+import { youtubeId } from "./format";
 import type {
   AnswerView,
+  CandidatePage,
   Classroom,
   Dashboard,
   FileView,
   HomeworkDetail,
   HomeworkSummary,
+  Lecture,
   Member,
   MyStatus,
   Profile,
@@ -87,10 +90,23 @@ const students: Member[] = studentNames.map((name, i) => ({
   name,
   role: "STUDENT",
 }));
-const members: Member[] = [teacher, ...students];
+/** 어느 반에도 아직 없는 학생 (학생 고르기 화면 확인용) */
+const unassigned: Member[] = [
+  { id: 30, loginId: "student9", name: "오지훈", role: "STUDENT" },
+  { id: 31, loginId: "student10", name: "서유나", role: "STUDENT" },
+];
+const members: Member[] = [teacher, ...students, ...unassigned];
 
 /** 실제 백엔드처럼 로그인 응답(Member)에는 번호를 넣지 않고 따로 둔다 */
-const phones = new Map<number, string>(students.map((s, i) => [s.id, `0101234${String(5670 + i).padStart(4, "0")}`]));
+const phones = new Map<number, string>([...students, ...unassigned].map((s, i) => [s.id, `0101234${String(5670 + i).padStart(4, "0")}`]));
+
+/** 강의. 목업 영상은 유튜브 IFrame API 공식 문서의 예제 영상이다 (실제 강의 아님) */
+const SAMPLE_VIDEO = "M7lc1UVf-VE";
+const lectures: Lecture[] = [
+  { id: 903, classroomId: 1, classroomName: "", title: "3강 근의 공식 유도", videoId: SAMPLE_VIDEO, description: "완전제곱식으로 바꾸는 과정을 천천히 따라 써 보세요. 숙제 5번 전에 꼭 보고 오세요.", createdAt: iso(-1 * DAY) },
+  { id: 902, classroomId: 1, classroomName: "", title: "2강 인수분해로 이차방정식 풀기", videoId: SAMPLE_VIDEO, description: null, createdAt: iso(-4 * DAY) },
+  { id: 901, classroomId: 1, classroomName: "", title: "1강 이차방정식이란", videoId: SAMPLE_VIDEO, description: "교과서 52~55쪽", createdAt: iso(-8 * DAY) },
+];
 
 /** 선생님 메모: `${teacherId}:${studentId}` → 메모 */
 const studentNotes = new Map<string, StudentNote>([
@@ -273,7 +289,7 @@ function notify(recipientId: number, type: NotificationType, targetType: TargetT
 
 // ---------- 라우터 ----------
 
-type Handler = (match: RegExpMatchArray, body: any) => unknown;
+type Handler = (match: RegExpMatchArray, body: any, query: URLSearchParams) => unknown;
 const routes: [string, RegExp, Handler][] = [];
 const route = (method: string, pattern: string, handler: Handler) =>
   routes.push([method, new RegExp(`^${pattern.replace(/:id/g, "(\\d+)")}$`), handler]);
@@ -345,6 +361,86 @@ route("GET", "/classrooms/:id/students", (m): StudentRow[] =>
     .sort((a, b) => a.name.localeCompare(b.name, "ko"))
     .map((s) => ({ id: s.id, loginId: s.loginId, name: s.name, phone: phones.get(s.id) ?? null })));
 
+// 반에 넣을 학생 고르기 (이 반에 없는 학생, 이름순 최대 50명)
+route("GET", "/classrooms/:id/candidates", (m, _body, query): CandidatePage => {
+  const me = currentMember();
+  const owned = (id: number) => liveClassrooms().find((c) => c.id === id && c.teacherId === me.id);
+  const classroomId = Number(m[1]);
+  if (me.role === "STUDENT" || !owned(classroomId)) notFound();
+  const from = query.get("from") ? Number(query.get("from")) : null;
+  if (from !== null && !owned(from)) notFound();
+  const keyword = (query.get("query") ?? "").trim().toLowerCase();
+  const found = members
+    .filter((s) => s.role === "STUDENT")
+    .filter((s) => !isEnrolled(classroomId, s.id))
+    .filter((s) => from === null || isEnrolled(from, s.id))
+    .filter((s) => !keyword || s.name.toLowerCase().includes(keyword) || s.loginId.toLowerCase().includes(keyword))
+    .sort((a, b) => a.name.localeCompare(b.name, "ko"));
+  const items = found.slice(0, 50).map((s) => ({
+    id: s.id,
+    loginId: s.loginId,
+    name: s.name,
+    myClassroomNames: liveClassrooms()
+      .filter((c) => c.teacherId === me.id && isEnrolled(c.id, s.id))
+      .map((c) => c.name)
+      .sort(),
+  }));
+  return { items, hasMore: found.length > 50 };
+});
+
+// 학생 내보내기 (수강 등록만 지운다)
+route("DELETE", "/classrooms/:id/students/:id", (m) => {
+  const me = currentMember();
+  const classroom = liveClassrooms().find((c) => c.id === Number(m[1]));
+  if (!classroom || me.role === "STUDENT") notFound();
+  const index = enrollments.findIndex((e) => e.classroomId === classroom.id && e.studentId === Number(m[2]));
+  if (index < 0) notFound();
+  enrollments.splice(index, 1);
+});
+
+// 강의 (보기: 담당 선생님과 반 학생, 올리기/고치기/지우기: 선생님)
+function lectureClassroom(classroomId: number, write: boolean) {
+  const me = currentMember();
+  const classroom = liveClassrooms().find((c) => c.id === classroomId);
+  if (!classroom) notFound();
+  if (me.role === "STUDENT" ? write || !isEnrolled(classroomId, me.id) : false) notFound();
+  return classroom;
+}
+const lectureView = (l: Lecture): Lecture => ({ ...l, classroomName: classrooms.find((c) => c.id === l.classroomId)?.name ?? "" });
+function lectureBody(body: { title?: string; url?: string; description?: string }) {
+  const videoId = youtubeId(String(body?.url ?? ""));
+  if (!videoId) fail(400, "INVALID_YOUTUBE_URL", "유튜브 영상 주소를 확인해 주세요. 예: https://youtu.be/영상ID");
+  if (!body?.title?.trim()) fail(400, "INVALID_INPUT", "제목을 적어 주세요.");
+  return { title: body.title!.trim(), videoId: videoId!, description: body.description?.trim() || null };
+}
+route("GET", "/classrooms/:id/lectures", (m): Lecture[] => {
+  lectureClassroom(Number(m[1]), false);
+  return lectures.filter((l) => l.classroomId === Number(m[1])).sort((a, b) => b.id - a.id).map(lectureView);
+});
+route("POST", "/classrooms/:id/lectures", (m, body): Lecture => {
+  const classroom = lectureClassroom(Number(m[1]), true);
+  const lecture: Lecture = { id: nextId++, classroomId: classroom.id, classroomName: classroom.name, createdAt: iso(0), ...lectureBody(body) };
+  lectures.push(lecture);
+  return lectureView(lecture);
+});
+route("GET", "/lectures/:id", (m): Lecture => {
+  const lecture = lectures.find((l) => l.id === Number(m[1])) ?? notFound();
+  lectureClassroom(lecture.classroomId, false);
+  return lectureView(lecture);
+});
+route("PUT", "/lectures/:id", (m, body): Lecture => {
+  const lecture = lectures.find((l) => l.id === Number(m[1])) ?? notFound();
+  lectureClassroom(lecture.classroomId, true);
+  Object.assign(lecture, lectureBody(body));
+  return lectureView(lecture);
+});
+route("DELETE", "/lectures/:id", (m) => {
+  const index = lectures.findIndex((l) => l.id === Number(m[1]));
+  if (index < 0) notFound();
+  lectureClassroom(lectures[index].classroomId, true);
+  lectures.splice(index, 1);
+});
+
 // 내 정보 (선생님 메모는 절대 넣지 않는다)
 route("GET", "/me/profile", (): Profile => {
   const me = currentMember();
@@ -387,7 +483,7 @@ route("PUT", "/students/:id/note", (m, body): StudentNote => {
 route("POST", "/classrooms/:id/students", (m, body) => {
   const result = { enrolledCount: 0, alreadyEnrolled: [] as string[], notFound: [] as string[] };
   for (const loginId of body.loginIds as string[]) {
-    const s = students.find((x) => x.loginId === loginId);
+    const s = members.find((x) => x.role === "STUDENT" && x.loginId === loginId);
     if (!s) result.notFound.push(loginId);
     else if (isEnrolled(Number(m[1]), s.id)) result.alreadyEnrolled.push(loginId);
     else {
@@ -581,7 +677,8 @@ const uploadedFiles = new Map<number, { url: string; size: number }>();
 
 export async function mockApi<T>(method: string, path: string, body: unknown): Promise<T> {
   await new Promise((resolve) => setTimeout(resolve, 120 + Math.random() * 180));
-  const [pathname] = path.split("?");
+  const [pathname, queryString = ""] = path.split("?");
+  const query = new URLSearchParams(queryString);
   for (const [m, pattern, handler] of routes) {
     if (m !== method) continue;
     const match = pathname.match(pattern);
@@ -589,7 +686,7 @@ export async function mockApi<T>(method: string, path: string, body: unknown): P
       if (!pathname.startsWith("/auth/login") && !pathname.startsWith("/public") && !pathname.startsWith("/auth/signup")) {
         currentMember();
       }
-      return structuredClone(handler(match, body)) as T;
+      return structuredClone(handler(match, body, query)) as T;
     }
   }
   return notFound();

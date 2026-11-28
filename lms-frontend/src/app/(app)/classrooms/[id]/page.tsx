@@ -5,9 +5,11 @@ import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
 import { Button, DueLabel, Empty, ErrorNote, Field, Input, Loading, PageTitle, Select, Sheet, TextLink, Textarea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { formatDateTime, formatPhone, formatRelative, toLocalInput } from "@/lib/format";
+import { formatDateTime, formatPhone, formatRelative, toLocalInput, youtubeThumbnail } from "@/lib/format";
+import { LectureForm } from "@/components/LectureForm";
+import { StudentPicker } from "@/components/StudentPicker";
 import { useSession } from "@/lib/session";
-import type { Classroom, EnrollResult, HomeworkSummary, Page, QuestionSummary, StudentRow } from "@/lib/types";
+import type { Classroom, EnrollResult, HomeworkSummary, Lecture, Page, QuestionSummary, StudentRow } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
 export default function ClassroomPage() {
@@ -40,6 +42,7 @@ function ClassroomContent() {
         <div className="space-y-5">
           {isTeacher && <NewHomework classroomId={id} onCreated={homeworks.reload} />}
           <HomeworkList homeworks={homeworks.data} loading={homeworks.loading} />
+          <Lectures classroomId={id} isTeacher={isTeacher} />
         </div>
         <div className="space-y-5">
           <Questions classroomId={id} homeworks={homeworks.data ?? []} />
@@ -80,6 +83,61 @@ function HomeworkList({ homeworks, loading }: { homeworks: HomeworkSummary[] | u
               </li>
             );
           })}
+        </ul>
+      )}
+    </Sheet>
+  );
+}
+
+/** 반 강의 목록. 선생님은 유튜브 주소로 올리고 지운다. 학생은 눌러서 사이트 안에서 본다 */
+function Lectures({ classroomId, isTeacher }: { classroomId: string; isTeacher: boolean }) {
+  const list = useApi<Lecture[]>(`/classrooms/${classroomId}/lectures`);
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Sheet
+      title="강의"
+      action={
+        isTeacher && !open ? (
+          <Button variant="ghost" onClick={() => setOpen(true)} small>
+            강의 올리기
+          </Button>
+        ) : list.data && list.data.length > 0 ? (
+          <span className="num text-[13px] text-ink-soft">{list.data.length}개</span>
+        ) : null
+      }
+    >
+      {open && (
+        <LectureForm
+          classroomId={classroomId}
+          onDone={(saved) => {
+            setOpen(false);
+            if (saved) list.reload();
+          }}
+        />
+      )}
+      {list.error ? (
+        <div className="px-5 py-4">
+          <ErrorNote message={list.error.message} />
+        </div>
+      ) : !list.data ? (
+        <Loading />
+      ) : list.data.length === 0 ? (
+        <Empty>{isTeacher ? "유튜브 주소를 붙여 넣어 첫 강의를 올려 보세요." : "아직 올라온 강의가 없어요."}</Empty>
+      ) : (
+        <ul>
+          {list.data.map((l) => (
+            <li key={l.id} className="border-b border-line last:border-b-0">
+              <Link href={`/lectures/${l.id}`} className="flex items-center gap-4 px-5 py-3 hover:bg-paper">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={youtubeThumbnail(l.videoId)} alt="" className="aspect-video w-28 shrink-0 rounded-sm border border-line bg-paper object-cover" loading="lazy" onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold">{l.title}</p>
+                  <p className="num text-[13px] text-ink-soft">{formatRelative(l.createdAt)} 올림</p>
+                </div>
+              </Link>
+            </li>
+          ))}
         </ul>
       )}
     </Sheet>
@@ -256,59 +314,103 @@ function Questions({ classroomId, homeworks }: { classroomId: string; homeworks:
 
 function Students({ classroomId }: { classroomId: string }) {
   const list = useApi<StudentRow[]>(`/classrooms/${classroomId}/students`);
-  const [loginIds, setLoginIds] = useState("");
+  const [confirming, setConfirming] = useState<number | null>(null);
+  const [removing, setRemoving] = useState(false);
+  // 새 반을 만들고 넘어오면 (?addStudents=1) 학생 고르기를 바로 연다
+  const search = useSearchParams();
+  const [picking, setPicking] = useState(search.get("addStudents") === "1");
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function enroll(e: FormEvent) {
-    e.preventDefault();
-    const ids = loginIds.split(/[\s,]+/).filter(Boolean);
-    if (ids.length === 0) return;
+  function added(r: EnrollResult) {
+    const parts = [`${r.enrolledCount}명을 이 반에 넣었어요`];
+    if (r.alreadyEnrolled.length) parts.push(`이미 있던 학생: ${r.alreadyEnrolled.join(", ")}`);
+    if (r.notFound.length) parts.push(`찾지 못한 아이디: ${r.notFound.join(", ")}`);
+    setResult(parts.join(". "));
+    setPicking(false);
+    list.reload();
+  }
+
+  async function remove(student: StudentRow) {
+    setRemoving(true);
     setError(null);
     try {
-      const r = await api<EnrollResult>(`/classrooms/${classroomId}/students`, { method: "POST", body: { loginIds: ids } });
-      const parts = [`${r.enrolledCount}명 등록`];
-      if (r.alreadyEnrolled.length) parts.push(`이미 등록: ${r.alreadyEnrolled.join(", ")}`);
-      if (r.notFound.length) parts.push(`없는 아이디: ${r.notFound.join(", ")}`);
-      setResult(parts.join(". "));
-      setLoginIds("");
+      await api(`/classrooms/${classroomId}/students/${student.id}`, { method: "DELETE" });
+      setResult(`${student.name} 학생을 이 반에서 내보냈어요.`);
+      setConfirming(null);
       list.reload();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "학생을 등록하지 못했어요.");
+      setError(err instanceof ApiError ? err.message : "학생을 내보내지 못했어요.");
+    } finally {
+      setRemoving(false);
     }
   }
 
   return (
-    <Sheet title="학생" action={list.data && <span className="num text-[13px] text-ink-soft">{list.data.length}명</span>}>
+    <Sheet
+      title="학생"
+      action={
+        <span className="flex items-center gap-3">
+          {list.data && <span className="num text-[13px] text-ink-soft">{list.data.length}명</span>}
+          {!picking && (
+            <Button variant="ghost" small onClick={() => { setPicking(true); setResult(null); }}>
+              학생 불러오기
+            </Button>
+          )}
+        </span>
+      }
+    >
+      {picking && <StudentPicker classroomId={classroomId} onAdded={added} onClose={() => setPicking(false)} />}
       {list.data && list.data.length > 0 && (
         <ul className="max-h-[420px] overflow-y-auto border-b border-line">
           {list.data.map((s) => (
             <li key={s.id} className="border-b border-line last:border-b-0">
-              <Link
-                href={`/students/${s.id}?classroom=${classroomId}`}
-                className="flex items-center gap-3 px-5 py-2.5 hover:bg-paper focus-visible:bg-paper"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[14px] font-medium">{s.name}</span>
-                  <span className="num block truncate text-[12px] text-ink-faint">
-                    {s.phone ? formatPhone(s.phone) : "번호 없음"}
-                  </span>
-                </span>
-                <span className="text-[12px] text-pen">메모</span>
-              </Link>
+              {confirming === s.id ? (
+                <div className="space-y-2 bg-redpen-tint/50 px-5 py-3">
+                  <p className="text-[13px]">
+                    <span className="font-semibold">{s.name}</span> 학생을 이 반에서 내보낼까요? 제출 기록은 남고, 이 반 숙제와 강의는 더 볼 수 없어요.
+                  </p>
+                  <div className="flex gap-2">
+                    <Button variant="danger" onClick={() => remove(s)} disabled={removing} small>
+                      {removing ? "내보내는 중" : "내보내기"}
+                    </Button>
+                    <Button variant="secondary" onClick={() => setConfirming(null)} small>
+                      취소
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1 pr-3">
+                  <Link
+                    href={`/students/${s.id}?classroom=${classroomId}`}
+                    className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-5 hover:bg-paper focus-visible:bg-paper"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[14px] font-medium">{s.name}</span>
+                      <span className="num block truncate text-[12px] text-ink-faint">
+                        {s.phone ? formatPhone(s.phone) : "번호 없음"}
+                      </span>
+                    </span>
+                    <span className="text-[12px] text-pen">메모</span>
+                  </Link>
+                  <button
+                    onClick={() => setConfirming(s.id)}
+                    className="rounded-md px-2 py-1 text-[12px] text-ink-faint hover:bg-redpen-tint hover:text-redpen"
+                    aria-label={`${s.name} 학생 내보내기`}
+                  >
+                    내보내기
+                  </button>
+                </div>
+              )}
             </li>
           ))}
         </ul>
       )}
-      <form onSubmit={enroll} className="space-y-2 px-5 py-4">
-        <Input value={loginIds} onChange={(e) => setLoginIds(e.target.value)} placeholder="다른 반 학생 아이디 (쉼표로 여러 명)" aria-label="추가할 학생 아이디" />
-        <p className="text-[12px] text-ink-faint">새 학생은 가입 요청을 승인하면 자동으로 등록돼요.</p>
+      <div className="space-y-2 px-5 py-3">
         <ErrorNote message={error} />
-        {result && <p className="text-[13px] text-ink-soft">{result}</p>}
-        <Button type="submit" variant="secondary" disabled={!loginIds.trim()}>
-          이 반에 추가
-        </Button>
-      </form>
+        {result && <p className="text-[13px] text-check">{result}</p>}
+        <p className="text-[12px] text-ink-faint">이 반을 골라 가입한 학생은 승인하면 자동으로 들어와요. 이미 가입한 학생은 "학생 불러오기"로 넣어요.</p>
+      </div>
     </Sheet>
   );
 }

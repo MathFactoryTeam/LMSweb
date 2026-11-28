@@ -19,9 +19,10 @@ const buttonStyles: Record<ButtonVariant, string> = {
 };
 
 /** 링크를 버튼처럼 보이게 할 때 (a 안에 button 을 넣지 않기 위해) */
-export function buttonClass(variant: ButtonVariant = "primary", className?: string) {
+export function buttonClass(variant: ButtonVariant = "primary", className?: string, small = false) {
   return cx(
-    "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md px-4 text-[14px] font-medium transition-colors disabled:cursor-not-allowed",
+    "inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition-colors disabled:cursor-not-allowed",
+    small ? "min-h-8 px-3 text-[13px]" : "min-h-10 px-4 text-[14px]",
     buttonStyles[variant],
     className,
   );
@@ -29,11 +30,12 @@ export function buttonClass(variant: ButtonVariant = "primary", className?: stri
 
 export function Button({
   variant = "primary",
+  small = false,
   className,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; small?: boolean }) {
   return (
-    <button {...props} className={buttonClass(variant, className)} />
+    <button {...props} className={buttonClass(variant, className, small)} />
   );
 }
 

@@ -71,3 +71,35 @@ export function formatPhone(value: string | null | undefined): string {
   if (d.length === 11) return `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`;
   return d;
 }
+
+/**
+ * 유튜브 주소에서 영상 ID(11자)를 꺼낸다. 서버(YouTubeUrls)와 같은 규칙이며, 화면에서는 미리보기에만 쓴다.
+ * 최종 판단은 서버가 한다.
+ */
+export function youtubeId(input: string): string | null {
+  const text = input.trim();
+  if (/^[A-Za-z0-9_-]{11}$/.test(text)) return text;
+  let url: URL;
+  try {
+    url = new URL(/^https?:\/\//.test(text) ? text : `https://${text}`);
+  } catch {
+    return null;
+  }
+  const host = url.hostname.toLowerCase();
+  const isYouTube = (h: string) => h === "youtube.com" || h.endsWith(".youtube.com") || h === "youtube-nocookie.com" || h.endsWith(".youtube-nocookie.com");
+  let candidate: string | null = null;
+  if (host === "youtu.be") {
+    candidate = url.pathname.split("/")[1] ?? null;
+  } else if (isYouTube(host)) {
+    if (url.pathname === "/watch") candidate = url.searchParams.get("v");
+    else {
+      const m = url.pathname.match(/^\/(?:embed|shorts|live|v)\/([^/]+)/);
+      candidate = m ? m[1] : null;
+    }
+  }
+  return candidate && /^[A-Za-z0-9_-]{11}$/.test(candidate) ? candidate : null;
+}
+
+/** 쿠키를 덜 남기는 유튜브 재생 주소. rel=0: 끝난 뒤 같은 채널 영상만 추천 */
+export const youtubeEmbedUrl = (videoId: string) => `https://www.youtube-nocookie.com/embed/${videoId}?rel=0`;
+export const youtubeThumbnail = (videoId: string) => `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`;
