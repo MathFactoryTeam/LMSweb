@@ -646,6 +646,12 @@ route("PATCH", "/notifications/read-all", () => {
   return { updated };
 });
 
+route("GET", "/admin/students", () => ({
+  items: students.map((st) => ({ id: st.id, loginId: st.loginId, name: st.name, createdAt: iso(0), classroomNames: [] })),
+  hasMore: false,
+}));
+route("DELETE", "/admin/students/:id", () => ({ submissions: 0, photos: 0, questions: 0, notifications: 0 }));
+
 route("GET", "/signup-requests", () =>
   signupRequests.filter((r) => r.status === "PENDING").map(({ password: _p, ...r }) => r));
 route("POST", "/signup-requests/:id/approve", (m) => {

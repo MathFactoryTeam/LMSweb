@@ -13,6 +13,8 @@ export default function ClassroomsPage() {
   const { me, refresh } = useSession();
   const router = useRouter();
   const isTeacher = me.role !== "STUDENT";
+  // 반은 담당 선생님 계정으로만 만든다 (관리자는 모든 반을 보고 삭제만 할 수 있다)
+  const canCreate = me.role === "TEACHER";
   const list = useApi<Classroom[]>("/classrooms");
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -54,9 +56,9 @@ export default function ClassroomsPage() {
 
   return (
     <>
-      <PageTitle title={isTeacher ? "반 관리" : "내 반"} sub={isTeacher ? "반을 만들면 학생이 가입할 때 고를 수 있어요." : "반을 누르면 지난 숙제와 질문을 볼 수 있어요."} />
+      <PageTitle title={isTeacher ? "반 관리" : "내 반"} sub={me.role === "ADMIN" ? "모든 선생님의 반이에요. 반은 선생님 계정으로 만들어요." : isTeacher ? "반을 만들면 학생이 가입할 때 고를 수 있어요." : "반을 누르면 지난 숙제와 질문을 볼 수 있어요."} />
 
-      {isTeacher && (
+      {canCreate && (
         <Sheet className="mb-5">
           <form onSubmit={create} className="flex flex-col gap-3 px-5 py-4 sm:flex-row">
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="새 반 이름 (예: 중2 A반)" maxLength={100} aria-label="새 반 이름" />
@@ -73,7 +75,7 @@ export default function ClassroomsPage() {
         {list.loading && !list.data ? (
           <Loading />
         ) : !list.data || list.data.length === 0 ? (
-          <Empty>{isTeacher ? "아직 만든 반이 없어요. 위에서 첫 반을 만들어 보세요." : "등록된 반이 없어요. 선생님께 문의하세요."}</Empty>
+          <Empty>{me.role === "ADMIN" ? "아직 만들어진 반이 없어요." : isTeacher ? "아직 만든 반이 없어요. 위에서 첫 반을 만들어 보세요." : "등록된 반이 없어요. 선생님께 문의하세요."}</Empty>
         ) : (
           <ul>
             {list.data.map((c) => (

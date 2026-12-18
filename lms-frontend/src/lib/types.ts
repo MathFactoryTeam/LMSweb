@@ -252,3 +252,24 @@ export interface CandidatePage {
   items: CandidateRow[];
   hasMore: boolean;
 }
+
+/** 관리자: 학생 기록 말소 화면 */
+export interface AdminStudentRow {
+  id: number;
+  loginId: string;
+  name: string;
+  createdAt: string;
+  classroomNames: string[];
+}
+
+export interface AdminStudentPage {
+  items: AdminStudentRow[];
+  hasMore: boolean;
+}
+
+export interface ErasureResult {
+  submissions: number;
+  photos: number;
+  questions: number;
+  notifications: number;
+}
