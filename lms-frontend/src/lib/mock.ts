@@ -103,9 +103,9 @@ const phones = new Map<number, string>([...students, ...unassigned].map((s, i) =
 /** 강의. 목업 영상은 유튜브 IFrame API 공식 문서의 예제 영상이다 (실제 강의 아님) */
 const SAMPLE_VIDEO = "M7lc1UVf-VE";
 const lectures: Lecture[] = [
-  { id: 903, classroomId: 1, classroomName: "", title: "3강 근의 공식 유도", videoId: SAMPLE_VIDEO, description: "완전제곱식으로 바꾸는 과정을 천천히 따라 써 보세요. 숙제 5번 전에 꼭 보고 오세요.", createdAt: iso(-1 * DAY) },
-  { id: 902, classroomId: 1, classroomName: "", title: "2강 인수분해로 이차방정식 풀기", videoId: SAMPLE_VIDEO, description: null, createdAt: iso(-4 * DAY) },
-  { id: 901, classroomId: 1, classroomName: "", title: "1강 이차방정식이란", videoId: SAMPLE_VIDEO, description: "교과서 52~55쪽", createdAt: iso(-8 * DAY) },
+  { id: 903, classroomId: 1, classroomName: "", title: "3강 근의 공식 유도", videoId: SAMPLE_VIDEO, description: "완전제곱식으로 바꾸는 과정을 천천히 따라 써 보세요. 숙제 5번 전에 꼭 보고 오세요.", targetAll: true, studentIds: [], chapters: [{ seconds: 0, title: "도입" }, { seconds: 45, title: "완전제곱식 만들기" }, { seconds: 130, title: "근의 공식 정리" }], createdAt: iso(-1 * DAY) },
+  { id: 902, classroomId: 1, classroomName: "", title: "2강 인수분해로 이차방정식 풀기", videoId: SAMPLE_VIDEO, description: null, targetAll: true, studentIds: [], chapters: [], createdAt: iso(-4 * DAY) },
+  { id: 901, classroomId: 1, classroomName: "", title: "1강 이차방정식이란", videoId: SAMPLE_VIDEO, description: "교과서 52~55쪽", targetAll: true, studentIds: [], chapters: [], createdAt: iso(-8 * DAY) },
 ];
 
 /** 선생님 메모: `${teacherId}:${studentId}` → 메모 */
@@ -194,13 +194,13 @@ const submissions: MockSubmission[] = [
 
 const questions: MockQuestion[] = [
   {
-    id: 301, classroomId: 1, homeworkId: 101, studentId: 20, studentName: "김민지",
+    id: 301, classroomId: 1, homeworkId: 101, lectureId: null, lectureTitle: null, videoSeconds: null, studentId: 20, studentName: "김민지",
     title: "7번 판별식이 음수면 어떻게 쓰나요?", content: "판별식이 -8이 나왔는데 답을 '해 없음'이라고 쓰면 되나요?",
     status: "ANSWERED", createdAt: iso(-6 * HOUR),
     answers: [{ id: 401, teacherName: teacher.name, content: "네, 실수 범위에서는 '실근이 없다'라고 쓰면 돼요. 판별식 계산 과정도 같이 적어 주세요.", createdAt: iso(-5 * HOUR) }],
   },
   {
-    id: 302, classroomId: 1, homeworkId: 103, studentId: 22, studentName: "최하은",
+    id: 302, classroomId: 1, homeworkId: 103, lectureId: null, lectureTitle: null, videoSeconds: null, studentId: 22, studentName: "최하은",
     title: "오답 노트는 몇 문제까지 쓰나요?", content: "틀린 문제가 14개인데 전부 써야 하나요?",
     status: "OPEN", createdAt: iso(-30 * MINUTE), answers: [],
   },
@@ -406,16 +406,25 @@ function lectureClassroom(classroomId: number, write: boolean) {
   if (me.role === "STUDENT" ? write || !isEnrolled(classroomId, me.id) : false) notFound();
   return classroom;
 }
-const lectureView = (l: Lecture): Lecture => ({ ...l, classroomName: classrooms.find((c) => c.id === l.classroomId)?.name ?? "" });
-function lectureBody(body: { title?: string; url?: string; description?: string }) {
+const lectureView = (l: Lecture): Lecture => {
+  const teacherView = currentMember().role !== "STUDENT";
+  return { ...l, studentIds: teacherView ? l.studentIds : [], classroomName: classrooms.find((c) => c.id === l.classroomId)?.name ?? "" };
+};
+const lectureFor = (l: Lecture) => currentMember().role !== "STUDENT" || l.targetAll || l.studentIds.includes(currentMember().id);
+function lectureBody(body: { title?: string; url?: string; description?: string; targetAll?: boolean; studentIds?: number[]; chapters?: Lecture["chapters"] }) {
   const videoId = youtubeId(String(body?.url ?? ""));
   if (!videoId) fail(400, "INVALID_YOUTUBE_URL", "유튜브 영상 주소를 확인해 주세요. 예: https://youtu.be/영상ID");
   if (!body?.title?.trim()) fail(400, "INVALID_INPUT", "제목을 적어 주세요.");
-  return { title: body.title!.trim(), videoId: videoId!, description: body.description?.trim() || null };
+  const targetAll = body.targetAll !== false;
+  if (!targetAll && !body.studentIds?.length) fail(400, "INVALID_INPUT", "강의를 볼 학생을 한 명 이상 고르세요.");
+  return {
+    title: body.title!.trim(), videoId: videoId!, description: body.description?.trim() || null,
+    targetAll, studentIds: targetAll ? [] : body.studentIds!, chapters: [...(body.chapters ?? [])].sort((a, b) => a.seconds - b.seconds),
+  };
 }
 route("GET", "/classrooms/:id/lectures", (m): Lecture[] => {
   lectureClassroom(Number(m[1]), false);
-  return lectures.filter((l) => l.classroomId === Number(m[1])).sort((a, b) => b.id - a.id).map(lectureView);
+  return lectures.filter((l) => l.classroomId === Number(m[1]) && lectureFor(l)).sort((a, b) => b.id - a.id).map(lectureView);
 });
 route("POST", "/classrooms/:id/lectures", (m, body): Lecture => {
   const classroom = lectureClassroom(Number(m[1]), true);
@@ -426,7 +435,16 @@ route("POST", "/classrooms/:id/lectures", (m, body): Lecture => {
 route("GET", "/lectures/:id", (m): Lecture => {
   const lecture = lectures.find((l) => l.id === Number(m[1])) ?? notFound();
   lectureClassroom(lecture.classroomId, false);
+  if (!lectureFor(lecture)) notFound();
   return lectureView(lecture);
+});
+route("GET", "/lectures/:id/questions", (m) => {
+  const me = currentMember();
+  const lectureId = Number(m[1]);
+  return questions
+    .filter((q) => q.lectureId === lectureId && (me.role !== "STUDENT" || q.studentId === me.id))
+    .sort((a, b) => (a.videoSeconds ?? Infinity) - (b.videoSeconds ?? Infinity))
+    .map(({ content: _c, answers: _a, classroomId: _cl, lectureTitle: _t, ...q }) => q);
 });
 route("PUT", "/lectures/:id", (m, body): Lecture => {
   const lecture = lectures.find((l) => l.id === Number(m[1])) ?? notFound();
@@ -601,7 +619,9 @@ route("GET", "/classrooms/:id/questions", (m) => {
 route("POST", "/classrooms/:id/questions", (m, body) => {
   const me = currentMember();
   const q: MockQuestion = {
-    id: nextId++, classroomId: Number(m[1]), homeworkId: body.homeworkId ?? null, studentId: me.id, studentName: me.name,
+    id: nextId++, classroomId: Number(m[1]), homeworkId: body.homeworkId ?? null,
+    lectureId: body.lectureId ?? null, lectureTitle: lectures.find((l) => l.id === body.lectureId)?.title ?? null,
+    videoSeconds: body.lectureId ? body.videoSeconds ?? null : null, studentId: me.id, studentName: me.name,
     title: body.title, content: body.content, status: "OPEN", createdAt: iso(0), answers: [],
   };
   questions.push(q);

@@ -124,6 +124,9 @@ export interface QuestionSummary {
   studentId: number;
   studentName: string;
   homeworkId: number | null;
+  /** 강의를 보다가 올린 질문이면 강의 ID, 영상 시점(초)은 없을 수도 있다 */
+  lectureId: number | null;
+  videoSeconds: number | null;
   createdAt: string;
 }
 
@@ -138,6 +141,9 @@ export interface QuestionDetail {
   id: number;
   classroomId: number;
   homeworkId: number | null;
+  lectureId: number | null;
+  lectureTitle: string | null;
+  videoSeconds: number | null;
   studentId: number;
   studentName: string;
   title: string;
@@ -237,7 +243,17 @@ export interface Lecture {
   title: string;
   videoId: string;
   description: string | null;
+  /** true 면 반 학생 모두, false 면 studentIds 학생만 (studentIds 는 선생님에게만 온다) */
+  targetAll: boolean;
+  studentIds: number[];
+  /** 타임라인: 영상 seconds 초부터 title */
+  chapters: Chapter[];
   createdAt: string;
+}
+
+export interface Chapter {
+  seconds: number;
+  title: string;
 }
 
 /** 반에 넣을 학생 고르기 한 줄. myClassroomNames: 이 선생님의 다른 반 중 이미 다니는 반 */

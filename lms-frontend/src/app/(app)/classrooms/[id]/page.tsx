@@ -5,7 +5,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
 import { Button, DueLabel, Empty, ErrorNote, Field, Input, Loading, PageTitle, Select, Sheet, TextLink, Textarea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { formatDateTime, formatPhone, formatRelative, toLocalInput, youtubeThumbnail } from "@/lib/format";
+import { formatClock, formatDateTime, formatPhone, formatRelative, toLocalInput, youtubeThumbnail } from "@/lib/format";
 import { LectureForm } from "@/components/LectureForm";
 import { StudentPicker } from "@/components/StudentPicker";
 import { useSession } from "@/lib/session";
@@ -133,7 +133,11 @@ function Lectures({ classroomId, isTeacher }: { classroomId: string; isTeacher: 
                 <img src={youtubeThumbnail(l.videoId)} alt="" className="aspect-video w-28 shrink-0 rounded-sm border border-line bg-paper object-cover" loading="lazy" onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold">{l.title}</p>
-                  <p className="num text-[13px] text-ink-soft">{formatRelative(l.createdAt)} 올림</p>
+                  <p className="num text-[13px] text-ink-soft">
+                    {formatRelative(l.createdAt)} 올림
+                    {l.chapters.length > 0 && <span className="ml-2">구간 {l.chapters.length}개</span>}
+                    {isTeacher && !l.targetAll && <span className="ml-2 rounded-sm bg-pen-tint px-1.5 py-0.5 text-[12px] font-medium text-pen-dark">학생 {l.studentIds.length}명만</span>}
+                  </p>
                 </div>
               </Link>
             </li>
@@ -289,11 +293,19 @@ function Questions({ classroomId, homeworks }: { classroomId: string; homeworks:
       ) : !list.data || list.data.content.length === 0 ? (
         <Empty>{isStudent ? "아직 올린 질문이 없어요." : "아직 들어온 질문이 없어요."}</Empty>
       ) : (
-        <ul>
+        // 질문이 많아져도 반 화면이 길어지지 않게 상자 안에서 스크롤한다
+        <ul className="max-h-[28rem] overflow-y-auto">
           {list.data.content.map((q) => (
             <li key={q.id} className="border-b border-line last:border-b-0">
               <Link href={`/questions/${q.id}`} className="block px-5 py-3 hover:bg-paper">
-                <p className="text-[14px] font-medium leading-snug">{q.title}</p>
+                <p className="text-[14px] font-medium leading-snug">
+                  {q.lectureId !== null && (
+                    <span className="num mr-1.5 rounded-sm bg-pen-tint px-1.5 py-0.5 text-[12px] font-semibold text-pen-dark">
+                      강의{q.videoSeconds !== null && ` ${formatClock(q.videoSeconds)}`}
+                    </span>
+                  )}
+                  {q.title}
+                </p>
                 <p className="mt-0.5 text-[12px] text-ink-faint">
                   {!isStudent && `${q.studentName}, `}
                   {formatRelative(q.createdAt)}

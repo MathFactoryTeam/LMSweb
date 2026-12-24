@@ -103,3 +103,45 @@ export function youtubeId(input: string): string | null {
 /** 쿠키를 덜 남기는 유튜브 재생 주소. rel=0: 끝난 뒤 같은 채널 영상만 추천 */
 export const youtubeEmbedUrl = (videoId: string) => `https://www.youtube-nocookie.com/embed/${videoId}?rel=0`;
 export const youtubeThumbnail = (videoId: string) => `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`;
+
+/** 200 → "3:20", 3725 → "1:02:05" */
+export function formatClock(totalSeconds: number): string {
+  const t = Math.max(0, Math.floor(totalSeconds));
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const s = t % 60;
+  const ss = String(s).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}
+
+/** "3:20" → 200, "1:02:05" → 3725. 형식이 틀리면 null */
+export function parseClock(text: string): number | null {
+  const m = /^(\d{1,2}):([0-5]?\d)(?::([0-5]?\d))?$/.exec(text.trim());
+  if (!m) return null;
+  const [a, b, c] = [Number(m[1]), Number(m[2]), m[3] === undefined ? null : Number(m[3])];
+  return c === null ? a * 60 + b : a * 3600 + b * 60 + c;
+}
+
+/**
+ * 타임라인 글을 구간 목록으로 바꾼다. 한 줄에 "시간 내용" (유튜브 설명란의 타임라인을 그대로 붙여 넣어도 된다).
+ * 예: "0:00 도입", "3:20 - 예제 1", "1:02:05 정리". 빈 줄은 건너뛰고, 틀린 줄은 errors 에 줄 번호로 알려 준다.
+ */
+export function parseTimeline(text: string): { chapters: { seconds: number; title: string }[]; errors: number[] } {
+  const chapters: { seconds: number; title: string }[] = [];
+  const errors: number[] = [];
+  text.split(/\r?\n/).forEach((raw, i) => {
+    const line = raw.trim();
+    if (!line) return;
+    const m = /^(\d{1,2}:\d{1,2}(?::\d{1,2})?)\s*[-–—:.)]?\s*(.+)$/.exec(line);
+    const seconds = m ? parseClock(m[1]) : null;
+    const title = m ? m[2].trim().slice(0, 100) : "";
+    if (seconds === null || !title) errors.push(i + 1);
+    else chapters.push({ seconds, title });
+  });
+  chapters.sort((a, b) => a.seconds - b.seconds);
+  return { chapters, errors };
+}
+
+/** 구간 목록 → 타임라인 글 (고치기 화면에 채워 넣기) */
+export const timelineText = (chapters: { seconds: number; title: string }[]) =>
+  chapters.map((c) => `${formatClock(c.seconds)} ${c.title}`).join("\n");

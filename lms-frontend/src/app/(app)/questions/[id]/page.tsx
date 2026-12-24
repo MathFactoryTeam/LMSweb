@@ -4,7 +4,7 @@ import { useParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button, ErrorNote, Loading, PageTitle, Sheet, TextLink, Textarea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { formatDateTime } from "@/lib/format";
+import { formatClock, formatDateTime } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import type { AnswerView, QuestionDetail } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
@@ -45,6 +45,13 @@ export default function QuestionPage() {
       {q.homeworkId && (
         <p className="-mt-3 mb-5 text-[14px]">
           <TextLink href={`/homeworks/${q.homeworkId}`}>관련 숙제 보기</TextLink>
+        </p>
+      )}
+      {q.lectureId && (
+        <p className="-mt-3 mb-5 text-[14px]">
+          <TextLink href={`/lectures/${q.lectureId}${q.videoSeconds !== null ? `?t=${q.videoSeconds}` : ""}`}>
+            강의 &apos;{q.lectureTitle}&apos; {q.videoSeconds !== null ? `${formatClock(q.videoSeconds)} 부분 보기` : "보기"}
+          </TextLink>
         </p>
       )}
 
