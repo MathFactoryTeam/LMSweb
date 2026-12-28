@@ -9,7 +9,7 @@ import { YouTubePlayer, type YouTubePlayerHandle } from "@/components/YouTubePla
 import { api, ApiError } from "@/lib/api";
 import { formatClock, formatDateTime, formatRelative } from "@/lib/format";
 import { useSession } from "@/lib/session";
-import type { Chapter, Lecture, QuestionSummary } from "@/lib/types";
+import type { Chapter, Lecture, LectureWatchRow, QuestionSummary } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
 /**
@@ -28,6 +28,8 @@ export default function LecturePage() {
   const others = useApi<Lecture[]>(lecture.data ? `/classrooms/${lecture.data.classroomId}/lectures` : null);
   const player = useRef<YouTubePlayerHandle>(null);
   const now = usePlayerClock(player);
+  const played = useRef<string | null>(null);
+  const [leftWhilePlaying, setLeftWhilePlaying] = useState(false);
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +46,22 @@ export default function LecturePage() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "강의를 지우지 못했어요.");
     }
+  }
+
+  // 기록에 실패해도 강의 보기는 막지 않는다
+  const record = (event: "PLAY" | "LEAVE") =>
+    api(`/lectures/${l.id}/watch`, { method: "POST", body: { event }, keepalive: true }).catch(() => {});
+
+  function onPlay() {
+    setLeftWhilePlaying(false);
+    if (played.current === id) return; // 강의를 연 뒤 첫 재생만 알린다
+    played.current = id;
+    record("PLAY");
+  }
+
+  function onLeave() {
+    setLeftWhilePlaying(true);
+    record("LEAVE");
   }
 
   const seek = (seconds: number) => {
@@ -113,12 +131,20 @@ export default function LecturePage() {
           )}
 
           <div className="overflow-hidden rounded-md border border-line bg-ink">
-            <YouTubePlayer ref={player} videoId={l.videoId} title={l.title} start={startAt} />
+            <YouTubePlayer ref={player} videoId={l.videoId} title={l.title} start={startAt} onPlay={isTeacher ? undefined : onPlay} onLeave={isTeacher ? undefined : onLeave} />
           </div>
+          {!isTeacher &&
+            (leftWhilePlaying ? (
+              <p role="status" className="rounded-md bg-redpen-tint px-3 py-2 text-[13px] text-redpen">화면을 벗어나서 영상을 멈췄어요. 재생을 누르면 이어서 볼 수 있어요.</p>
+            ) : (
+              <p className="text-[13px] text-ink-faint">재생 중에 다른 화면으로 가면 영상이 멈추고, 선생님이 볼 수 있게 기록돼요.</p>
+            ))}
 
           {l.chapters.length > 0 && <Timeline chapters={l.chapters} now={now} onSeek={seek} />}
 
           <LectureQuestions lecture={l} isTeacher={isTeacher} player={player} onSeek={seek} />
+
+          {me.role === "TEACHER" && <LectureWatches key={l.id} lecture={l} />}
 
           {l.description && (
             <Sheet title="설명">
@@ -149,6 +175,45 @@ export default function LecturePage() {
         </Sheet>
       </div>
     </>
+  );
+}
+
+/** 선생님만: 학생별 화면 이탈 횟수. 많이 벗어난 학생부터 */
+function LectureWatches({ lecture }: { lecture: Lecture }) {
+  const list = useApi<LectureWatchRow[]>(`/lectures/${lecture.id}/watches`);
+  const rows = [...(list.data ?? [])].sort((a, b) => b.leaveCount - a.leaveCount);
+  return (
+    <Sheet title="화면 이탈 기록" action={<Button variant="ghost" onClick={() => list.reload()} disabled={list.loading} small>새로고침</Button>}>
+      <p className="border-b border-line px-5 py-3 text-[13px] text-ink-soft">
+        재생 중에 다른 탭으로 가거나 창을 내린 횟수예요. 휴대폰 화면이 꺼지거나 전화가 와도 세어지니 참고로만 봐 주세요.
+      </p>
+      {list.error ? (
+        <div className="px-5 py-4">
+          <ErrorNote message={list.error.message} />
+        </div>
+      ) : !list.data ? (
+        <Loading />
+      ) : rows.length === 0 ? (
+        <Empty>이 강의를 볼 학생이 아직 없어요.</Empty>
+      ) : (
+        <ul className="max-h-80 overflow-y-auto">
+          {rows.map((r) => (
+            <li key={r.studentId} className="flex items-center gap-3 border-b border-line px-5 py-3 last:border-b-0">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[14px] font-medium">{r.studentName}</p>
+                <p className="text-[12px] text-ink-faint">
+                  {r.lastPlayedAt ? `${formatRelative(r.lastPlayedAt)} 재생` : "아직 재생하지 않음"}
+                  {r.lastLeftAt && `, 마지막 이탈 ${formatRelative(r.lastLeftAt)}`}
+                </p>
+              </div>
+              {r.lastPlayedAt && (
+                <span className={cx("num shrink-0 text-[14px] font-semibold", r.leaveCount > 0 ? "text-redpen" : "text-ink-soft")}>이탈 {r.leaveCount}회</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Sheet>
   );
 }
 

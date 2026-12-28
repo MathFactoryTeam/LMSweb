@@ -6,6 +6,8 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 interface YTPlayer {
   seekTo(seconds: number, allowSeekAhead: boolean): void;
   playVideo(): void;
+  pauseVideo(): void;
+  getPlayerState(): number;
   getCurrentTime(): number;
   destroy(): void;
 }
@@ -18,7 +20,7 @@ interface YTNamespace {
       width?: string;
       height?: string;
       playerVars?: Record<string, number | string>;
-      events?: { onReady?: () => void };
+      events?: { onReady?: () => void; onStateChange?: (event: { data: number }) => void };
     },
   ) => YTPlayer;
 }
@@ -28,6 +30,10 @@ declare global {
     onYouTubeIframeAPIReady?: () => void;
   }
 }
+
+/** 유튜브 플레이어 상태 값: 재생 중, 버퍼링 */
+const PLAYING = 1;
+const BUFFERING = 3;
 
 let apiLoading: Promise<YTNamespace> | null = null;
 
@@ -61,8 +67,23 @@ export interface YouTubePlayerHandle {
  * 사이트 안에서 재생하는 유튜브 플레이어. 타임라인을 누르면 그 시점으로 옮기고,
  * 질문할 때 지금 보던 시점을 읽을 수 있게 IFrame API 로 띄운다.
  */
-export const YouTubePlayer = forwardRef<YouTubePlayerHandle, { videoId: string; title: string; start?: number }>(
-  function YouTubePlayer({ videoId, title, start }, ref) {
+export const YouTubePlayer = forwardRef<
+  YouTubePlayerHandle,
+  {
+    videoId: string;
+    title: string;
+    start?: number;
+    /** 재생이 시작될 때마다 */
+    onPlay?: () => void;
+    /** 넘기면, 재생 중 화면을 벗어날 때 영상을 멈추고 부른다 */
+    onLeave?: () => void;
+  }
+>(
+  function YouTubePlayer({ videoId, title, start, onPlay, onLeave }, ref) {
+    const callbacks = useRef({ onPlay, onLeave });
+    useEffect(() => {
+      callbacks.current = { onPlay, onLeave };
+    });
     const holder = useRef<HTMLDivElement>(null);
     const player = useRef<YTPlayer | null>(null);
     const ready = useRef(false);
@@ -96,6 +117,9 @@ export const YouTubePlayer = forwardRef<YouTubePlayerHandle, { videoId: string; 
             onReady: () => {
               ready.current = true;
             },
+            onStateChange: ({ data }) => {
+              if (data === PLAYING) callbacks.current.onPlay?.();
+            },
           },
         });
       });
@@ -108,6 +132,34 @@ export const YouTubePlayer = forwardRef<YouTubePlayerHandle, { videoId: string; 
         box?.replaceChildren();
       };
     }, [videoId, start]);
+
+    // 다른 탭, 창 내리기, 휴대폰 화면 끄기: 재생 중일 때만 멈추고 알린다
+    useEffect(() => {
+      // 새로고침이나 창 닫기는 이탈로 세지 않는다 (pagehide 가 먼저 온다)
+      let closing = false;
+      const onPageHide = () => {
+        closing = true;
+      };
+      const onPageShow = () => {
+        closing = false;
+      };
+      const onVisibility = () => {
+        const p = player.current;
+        if (document.visibilityState !== "hidden" || closing || !callbacks.current.onLeave || !p || !ready.current) return;
+        const state = p.getPlayerState();
+        if (state !== PLAYING && state !== BUFFERING) return;
+        p.pauseVideo();
+        callbacks.current.onLeave();
+      };
+      window.addEventListener("pagehide", onPageHide);
+      window.addEventListener("pageshow", onPageShow);
+      document.addEventListener("visibilitychange", onVisibility);
+      return () => {
+        window.removeEventListener("pagehide", onPageHide);
+        window.removeEventListener("pageshow", onPageShow);
+        document.removeEventListener("visibilitychange", onVisibility);
+      };
+    }, []);
 
     return <div ref={holder} title={title} className="aspect-video w-full [&>*]:h-full [&>*]:w-full" />;
   },

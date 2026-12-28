@@ -251,6 +251,15 @@ export interface Lecture {
   createdAt: string;
 }
 
+/** 선생님만 본다. lastPlayedAt 이 null 이면 아직 재생하지 않은 학생 */
+export interface LectureWatchRow {
+  studentId: number;
+  studentName: string;
+  leaveCount: number;
+  lastPlayedAt: string | null;
+  lastLeftAt: string | null;
+}
+
 export interface Chapter {
   seconds: number;
   title: string;

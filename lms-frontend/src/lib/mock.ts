@@ -438,6 +438,25 @@ route("GET", "/lectures/:id", (m): Lecture => {
   if (!lectureFor(lecture)) notFound();
   return lectureView(lecture);
 });
+const lectureWatches = new Map<string, { leaveCount: number; lastPlayedAt: string; lastLeftAt: string | null }>([
+  ["903:20", { leaveCount: 5, lastPlayedAt: iso(-2 * HOUR), lastLeftAt: iso(-1 * HOUR) }],
+]);
+route("POST", "/lectures/:id/watch", (m, body) => {
+  const me = currentMember();
+  if (me.role !== "STUDENT") fail(403, "FORBIDDEN", "권한이 없습니다.");
+  const key = `${m[1]}:${me.id}`;
+  const w = lectureWatches.get(key) ?? { leaveCount: 0, lastPlayedAt: iso(0), lastLeftAt: null };
+  if (body.event === "LEAVE") Object.assign(w, { leaveCount: w.leaveCount + 1, lastLeftAt: iso(0) });
+  else w.lastPlayedAt = iso(0);
+  lectureWatches.set(key, w);
+});
+route("GET", "/lectures/:id/watches", (m) => {
+  if (currentMember().role !== "TEACHER") fail(403, "FORBIDDEN", "권한이 없습니다.");
+  const lecture = lectures.find((l) => l.id === Number(m[1])) ?? notFound();
+  return students
+    .filter((s) => isEnrolled(lecture.classroomId, s.id) && (lecture.targetAll || lecture.studentIds.includes(s.id)))
+    .map((s) => ({ studentId: s.id, studentName: s.name, ...(lectureWatches.get(`${lecture.id}:${s.id}`) ?? { leaveCount: 0, lastPlayedAt: null, lastLeftAt: null }) }));
+});
 route("GET", "/lectures/:id/questions", (m) => {
   const me = currentMember();
   const lectureId = Number(m[1]);

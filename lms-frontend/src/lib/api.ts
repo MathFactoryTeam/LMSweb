@@ -18,6 +18,8 @@ interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   signal?: AbortSignal;
+  /** 화면을 벗어나는 순간에 보내는 요청: 페이지가 닫혀도 끝까지 보낸다 */
+  keepalive?: boolean;
 }
 
 const MAX_RETRIES = 2;
@@ -47,6 +49,7 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
       headers: options.body !== undefined ? { "Content-Type": "application/json" } : undefined,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       signal: options.signal,
+      keepalive: options.keepalive,
     });
 
     const busy = response.status === 429 || response.status === 503;
