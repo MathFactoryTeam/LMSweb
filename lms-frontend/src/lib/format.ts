@@ -114,6 +114,16 @@ export function formatClock(totalSeconds: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 }
 
+export const questionCategoryLabel = { HOMEWORK: "숙제", GENERAL: "일반", CONCERN: "고민" } as const;
+
+/** 머문 시간: 40 → "1분 미만", 750 → "12분", 3900 → "1시간 5분" */
+export function formatDuration(totalSeconds: number): string {
+  const minutes = Math.floor(totalSeconds / 60);
+  if (minutes < 1) return "1분 미만";
+  if (minutes < 60) return `${minutes}분`;
+  return minutes % 60 === 0 ? `${minutes / 60}시간` : `${Math.floor(minutes / 60)}시간 ${minutes % 60}분`;
+}
+
 /** "3:20" → 200, "1:02:05" → 3725. 형식이 틀리면 null */
 export function parseClock(text: string): number | null {
   const m = /^(\d{1,2}):([0-5]?\d)(?::([0-5]?\d))?$/.exec(text.trim());

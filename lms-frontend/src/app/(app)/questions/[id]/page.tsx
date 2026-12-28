@@ -4,7 +4,7 @@ import { useParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button, ErrorNote, Loading, PageTitle, Sheet, TextLink, Textarea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { formatClock, formatDateTime } from "@/lib/format";
+import { formatClock, formatDateTime, questionCategoryLabel } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import type { AnswerView, QuestionDetail } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
@@ -41,7 +41,7 @@ export default function QuestionPage() {
       <p className="mb-2">
         <TextLink href={`/classrooms/${q.classroomId}`}>반으로 돌아가기</TextLink>
       </p>
-      <PageTitle title={q.title} sub={`${q.studentName}, ${formatDateTime(q.createdAt)}`} />
+      <PageTitle title={q.title} sub={`${q.lectureId ? "강의" : questionCategoryLabel[q.category]}, ${q.studentName}, ${formatDateTime(q.createdAt)}`} />
       {q.homeworkId && (
         <p className="-mt-3 mb-5 text-[14px]">
           <TextLink href={`/homeworks/${q.homeworkId}`}>관련 숙제 보기</TextLink>

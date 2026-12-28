@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
-import { Button, DueLabel, Empty, ErrorNote, Field, Input, Loading, PageTitle, Select, Sheet, TextLink, Textarea } from "@/components/ui";
+import { Button, DueLabel, Empty, ErrorNote, Field, Input, Loading, PageTitle, Select, Sheet, TextLink, Textarea, cx } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { formatClock, formatDateTime, formatPhone, formatRelative, toLocalInput, youtubeThumbnail } from "@/lib/format";
+import { formatClock, formatDateTime, formatPhone, formatRelative, toLocalInput, youtubeThumbnail, questionCategoryLabel } from "@/lib/format";
 import { LectureForm } from "@/components/LectureForm";
 import { StudentPicker } from "@/components/StudentPicker";
 import { useSession } from "@/lib/session";
-import type { Classroom, EnrollResult, HomeworkSummary, Lecture, Page, QuestionSummary, StudentRow } from "@/lib/types";
+import type { Classroom, EnrollResult, HomeworkSummary, Lecture, Page, QuestionCategory, QuestionSummary, StudentRow } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
 export default function ClassroomPage() {
@@ -240,6 +240,7 @@ function Questions({ classroomId, homeworks }: { classroomId: string; homeworks:
   const list = useApi<Page<QuestionSummary>>(`/classrooms/${classroomId}/questions`);
   const [open, setOpen] = useState(askFor !== null);
   const [form, setForm] = useState({ title: "", content: "", homeworkId: askFor ?? "" });
+  const [category, setCategory] = useState<QuestionCategory>("HOMEWORK");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -250,7 +251,7 @@ function Questions({ classroomId, homeworks }: { classroomId: string; homeworks:
     try {
       await api(`/classrooms/${classroomId}/questions`, {
         method: "POST",
-        body: { title: form.title, content: form.content, homeworkId: form.homeworkId ? Number(form.homeworkId) : null },
+        body: { title: form.title, content: form.content, category, homeworkId: category === "HOMEWORK" && form.homeworkId ? Number(form.homeworkId) : null },
       });
       setForm({ title: "", content: "", homeworkId: "" });
       setOpen(false);
@@ -271,19 +272,44 @@ function Questions({ classroomId, homeworks }: { classroomId: string; homeworks:
     >
       {open && (
         <form onSubmit={submit} className="space-y-3 border-b border-line px-5 py-4">
-          <Select value={form.homeworkId} onChange={(e) => setForm({ ...form, homeworkId: e.target.value })} aria-label="관련 숙제">
-            <option value="">숙제와 관계없는 질문</option>
-            {homeworks.map((h) => (
-              <option key={h.id} value={h.id}>
-                {h.title}
-              </option>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="질문 종류">
+            {(
+              [
+                ["HOMEWORK", "숙제 질문"],
+                ["GENERAL", "일반 질문"],
+                ["CONCERN", "고민사항"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={category === value}
+                onClick={() => setCategory(value)}
+                className={cx(
+                  "rounded-md border px-3 py-1.5 text-[14px]",
+                  category === value ? "border-pen bg-pen-tint font-semibold text-pen-dark" : "border-line bg-surface text-ink-soft hover:border-ink-faint",
+                )}
+              >
+                {label}
+              </button>
             ))}
-          </Select>
-          <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="제목 (예: 7번 판별식 질문)" maxLength={200} required aria-label="질문 제목" />
-          <Textarea value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} placeholder="어디까지 풀었고 어디서 막혔는지 적어 주세요." maxLength={5000} required aria-label="질문 내용" />
+          </div>
+          {category === "HOMEWORK" && homeworks.length > 0 && (
+            <Select value={form.homeworkId} onChange={(e) => setForm({ ...form, homeworkId: e.target.value })} aria-label="관련 숙제">
+              <option value="">어떤 숙제인지 고르기 (선택)</option>
+              {homeworks.map((h) => (
+                <option key={h.id} value={h.id}>
+                  {h.title}
+                </option>
+              ))}
+            </Select>
+          )}
+          {category === "CONCERN" && <p className="text-[13px] text-ink-soft">공부나 학원 생활 고민을 편하게 적어 주세요. 같은 반 친구들에게는 보이지 않아요.</p>}
+          <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder={category === "CONCERN" ? "제목 (예: 공부 방법이 고민이에요)" : "제목 (예: 7번 판별식 질문)"} maxLength={200} required aria-label="질문 제목" />
+          <Textarea value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} placeholder={category === "HOMEWORK" ? "어디까지 풀었고 어디서 막혔는지 적어 주세요." : "선생님께 하고 싶은 말을 적어 주세요."} maxLength={5000} required aria-label="질문 내용" />
           <ErrorNote message={error} />
           <div className="flex gap-2">
-            <Button type="submit" disabled={busy}>질문 올리기</Button>
+            <Button type="submit" disabled={busy}>{category === "CONCERN" ? "고민 보내기" : "질문 올리기"}</Button>
             <Button type="button" variant="secondary" onClick={() => setOpen(false)}>취소</Button>
           </div>
         </form>
@@ -299,11 +325,14 @@ function Questions({ classroomId, homeworks }: { classroomId: string; homeworks:
             <li key={q.id} className="border-b border-line last:border-b-0">
               <Link href={`/questions/${q.id}`} className="block px-5 py-3 hover:bg-paper">
                 <p className="text-[14px] font-medium leading-snug">
-                  {q.lectureId !== null && (
-                    <span className="num mr-1.5 rounded-sm bg-pen-tint px-1.5 py-0.5 text-[12px] font-semibold text-pen-dark">
-                      강의{q.videoSeconds !== null && ` ${formatClock(q.videoSeconds)}`}
-                    </span>
-                  )}
+                  <span
+                    className={cx(
+                      "num mr-1.5 rounded-sm px-1.5 py-0.5 text-[12px] font-semibold",
+                      q.lectureId !== null ? "bg-pen-tint text-pen-dark" : q.category === "CONCERN" ? "bg-redpen-tint text-redpen" : "bg-paper text-ink-soft",
+                    )}
+                  >
+                    {q.lectureId !== null ? `강의${q.videoSeconds !== null ? ` ${formatClock(q.videoSeconds)}` : ""}` : questionCategoryLabel[q.category]}
+                  </span>
                   {q.title}
                 </p>
                 <p className="mt-0.5 text-[12px] text-ink-faint">

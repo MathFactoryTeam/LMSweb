@@ -7,10 +7,11 @@ import { LectureForm } from "@/components/LectureForm";
 import { Button, Empty, ErrorNote, Input, Loading, PageTitle, Sheet, TextLink, Textarea, cx } from "@/components/ui";
 import { YouTubePlayer, type YouTubePlayerHandle } from "@/components/YouTubePlayer";
 import { api, ApiError } from "@/lib/api";
-import { formatClock, formatDateTime, formatRelative } from "@/lib/format";
+import { formatClock, formatDateTime, formatDuration, formatRelative } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import type { Chapter, Lecture, LectureWatchRow, QuestionSummary } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
+import { useStayTimer } from "@/lib/useStayTimer";
 
 /**
  * 강의 보기. 유튜브로 나가지 않고 사이트 안에서 재생한다.
@@ -28,6 +29,7 @@ export default function LecturePage() {
   const others = useApi<Lecture[]>(lecture.data ? `/classrooms/${lecture.data.classroomId}/lectures` : null);
   const player = useRef<YouTubePlayerHandle>(null);
   const now = usePlayerClock(player);
+  useStayTimer(!isTeacher && lecture.data ? lecture.data.id : null);
   const played = useRef<string | null>(null);
   const [leftWhilePlaying, setLeftWhilePlaying] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -137,7 +139,7 @@ export default function LecturePage() {
             (leftWhilePlaying ? (
               <p role="status" className="rounded-md bg-redpen-tint px-3 py-2 text-[13px] text-redpen">화면을 벗어나서 영상을 멈췄어요. 재생을 누르면 이어서 볼 수 있어요.</p>
             ) : (
-              <p className="text-[13px] text-ink-faint">재생 중에 다른 화면으로 가면 영상이 멈추고, 선생님이 볼 수 있게 기록돼요.</p>
+              <p className="text-[13px] text-ink-faint">재생 중에 다른 화면으로 가면 영상이 멈춰요. 벗어난 횟수와 이 화면에 머문 시간은 선생님이 볼 수 있어요.</p>
             ))}
 
           {l.chapters.length > 0 && <Timeline chapters={l.chapters} now={now} onSeek={seek} />}
@@ -178,14 +180,15 @@ export default function LecturePage() {
   );
 }
 
-/** 선생님만: 학생별 화면 이탈 횟수. 많이 벗어난 학생부터 */
+/** 선생님만: 학생별 머문 시간과 화면 이탈 횟수. 많이 벗어난 학생부터 */
 function LectureWatches({ lecture }: { lecture: Lecture }) {
   const list = useApi<LectureWatchRow[]>(`/lectures/${lecture.id}/watches`);
   const rows = [...(list.data ?? [])].sort((a, b) => b.leaveCount - a.leaveCount);
   return (
-    <Sheet title="화면 이탈 기록" action={<Button variant="ghost" onClick={() => list.reload()} disabled={list.loading} small>새로고침</Button>}>
+    <Sheet title="시청 기록" action={<Button variant="ghost" onClick={() => list.reload()} disabled={list.loading} small>새로고침</Button>}>
       <p className="border-b border-line px-5 py-3 text-[13px] text-ink-soft">
-        재생 중에 다른 탭으로 가거나 창을 내린 횟수예요. 휴대폰 화면이 꺼지거나 전화가 와도 세어지니 참고로만 봐 주세요.
+        머문 시간은 이 강의 화면을 띄워 둔 시간이에요 (영상을 멈춘 시간도 포함). 이탈은 재생 중에 다른 탭으로 가거나 창을 내린 횟수예요.
+        휴대폰 화면이 꺼지거나 전화가 와도 이탈로 세어지니 참고로만 봐 주세요.
       </p>
       {list.error ? (
         <div className="px-5 py-4">
@@ -202,12 +205,15 @@ function LectureWatches({ lecture }: { lecture: Lecture }) {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[14px] font-medium">{r.studentName}</p>
                 <p className="text-[12px] text-ink-faint">
-                  {r.lastPlayedAt ? `${formatRelative(r.lastPlayedAt)} 재생` : "아직 재생하지 않음"}
+                  {r.lastPlayedAt ? `${formatRelative(r.lastPlayedAt)} 재생` : r.staySeconds > 0 ? "열었지만 재생하지 않음" : "아직 열지 않음"}
                   {r.lastLeftAt && `, 마지막 이탈 ${formatRelative(r.lastLeftAt)}`}
                 </p>
               </div>
-              {r.lastPlayedAt && (
-                <span className={cx("num shrink-0 text-[14px] font-semibold", r.leaveCount > 0 ? "text-redpen" : "text-ink-soft")}>이탈 {r.leaveCount}회</span>
+              {(r.lastPlayedAt || r.staySeconds > 0) && (
+                <div className="num shrink-0 text-right">
+                  <p className="text-[14px] font-semibold">{formatDuration(r.staySeconds)}</p>
+                  <p className={cx("text-[12px]", r.leaveCount > 0 ? "font-semibold text-redpen" : "text-ink-faint")}>이탈 {r.leaveCount}회</p>
+                </div>
               )}
             </li>
           ))}

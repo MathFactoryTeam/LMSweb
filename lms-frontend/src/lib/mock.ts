@@ -194,13 +194,13 @@ const submissions: MockSubmission[] = [
 
 const questions: MockQuestion[] = [
   {
-    id: 301, classroomId: 1, homeworkId: 101, lectureId: null, lectureTitle: null, videoSeconds: null, studentId: 20, studentName: "김민지",
+    id: 301, category: "HOMEWORK", classroomId: 1, homeworkId: 101, lectureId: null, lectureTitle: null, videoSeconds: null, studentId: 20, studentName: "김민지",
     title: "7번 판별식이 음수면 어떻게 쓰나요?", content: "판별식이 -8이 나왔는데 답을 '해 없음'이라고 쓰면 되나요?",
     status: "ANSWERED", createdAt: iso(-6 * HOUR),
     answers: [{ id: 401, teacherName: teacher.name, content: "네, 실수 범위에서는 '실근이 없다'라고 쓰면 돼요. 판별식 계산 과정도 같이 적어 주세요.", createdAt: iso(-5 * HOUR) }],
   },
   {
-    id: 302, classroomId: 1, homeworkId: 103, lectureId: null, lectureTitle: null, videoSeconds: null, studentId: 22, studentName: "최하은",
+    id: 302, category: "HOMEWORK", classroomId: 1, homeworkId: 103, lectureId: null, lectureTitle: null, videoSeconds: null, studentId: 22, studentName: "최하은",
     title: "오답 노트는 몇 문제까지 쓰나요?", content: "틀린 문제가 14개인데 전부 써야 하나요?",
     status: "OPEN", createdAt: iso(-30 * MINUTE), answers: [],
   },
@@ -438,15 +438,16 @@ route("GET", "/lectures/:id", (m): Lecture => {
   if (!lectureFor(lecture)) notFound();
   return lectureView(lecture);
 });
-const lectureWatches = new Map<string, { leaveCount: number; lastPlayedAt: string; lastLeftAt: string | null }>([
-  ["903:20", { leaveCount: 5, lastPlayedAt: iso(-2 * HOUR), lastLeftAt: iso(-1 * HOUR) }],
+const lectureWatches = new Map<string, { leaveCount: number; staySeconds: number; lastPlayedAt: string | null; lastLeftAt: string | null }>([
+  ["903:20", { leaveCount: 5, staySeconds: 750, lastPlayedAt: iso(-2 * HOUR), lastLeftAt: iso(-1 * HOUR) }],
 ]);
 route("POST", "/lectures/:id/watch", (m, body) => {
   const me = currentMember();
   if (me.role !== "STUDENT") fail(403, "FORBIDDEN", "권한이 없습니다.");
   const key = `${m[1]}:${me.id}`;
-  const w = lectureWatches.get(key) ?? { leaveCount: 0, lastPlayedAt: iso(0), lastLeftAt: null };
+  const w = lectureWatches.get(key) ?? { leaveCount: 0, staySeconds: 0, lastPlayedAt: null, lastLeftAt: null };
   if (body.event === "LEAVE") Object.assign(w, { leaveCount: w.leaveCount + 1, lastLeftAt: iso(0) });
+  else if (body.event === "STAY") w.staySeconds += body.seconds;
   else w.lastPlayedAt = iso(0);
   lectureWatches.set(key, w);
 });
@@ -455,7 +456,7 @@ route("GET", "/lectures/:id/watches", (m) => {
   const lecture = lectures.find((l) => l.id === Number(m[1])) ?? notFound();
   return students
     .filter((s) => isEnrolled(lecture.classroomId, s.id) && (lecture.targetAll || lecture.studentIds.includes(s.id)))
-    .map((s) => ({ studentId: s.id, studentName: s.name, ...(lectureWatches.get(`${lecture.id}:${s.id}`) ?? { leaveCount: 0, lastPlayedAt: null, lastLeftAt: null }) }));
+    .map((s) => ({ studentId: s.id, studentName: s.name, ...(lectureWatches.get(`${lecture.id}:${s.id}`) ?? { leaveCount: 0, staySeconds: 0, lastPlayedAt: null, lastLeftAt: null }) }));
 });
 route("GET", "/lectures/:id/questions", (m) => {
   const me = currentMember();
@@ -638,7 +639,7 @@ route("GET", "/classrooms/:id/questions", (m) => {
 route("POST", "/classrooms/:id/questions", (m, body) => {
   const me = currentMember();
   const q: MockQuestion = {
-    id: nextId++, classroomId: Number(m[1]), homeworkId: body.homeworkId ?? null,
+    id: nextId++, category: body.category ?? (body.homeworkId ? "HOMEWORK" : "GENERAL"), classroomId: Number(m[1]), homeworkId: body.homeworkId ?? null,
     lectureId: body.lectureId ?? null, lectureTitle: lectures.find((l) => l.id === body.lectureId)?.title ?? null,
     videoSeconds: body.lectureId ? body.videoSeconds ?? null : null, studentId: me.id, studentName: me.name,
     title: body.title, content: body.content, status: "OPEN", createdAt: iso(0), answers: [],

@@ -115,11 +115,14 @@ export interface SubmissionRow {
   score: number | null;
 }
 
+/** 숙제 질문, 일반 질문, 고민사항 */
+export type QuestionCategory = "HOMEWORK" | "GENERAL" | "CONCERN";
 export type QuestionStatus = "OPEN" | "ANSWERED";
 
 export interface QuestionSummary {
   id: number;
   title: string;
+  category: QuestionCategory;
   status: QuestionStatus;
   studentId: number;
   studentName: string;
@@ -148,6 +151,7 @@ export interface QuestionDetail {
   studentName: string;
   title: string;
   content: string;
+  category: QuestionCategory;
   status: QuestionStatus;
   createdAt: string;
   answers: AnswerView[];
@@ -256,6 +260,8 @@ export interface LectureWatchRow {
   studentId: number;
   studentName: string;
   leaveCount: number;
+  /** 강의 화면을 보고 있던 시간(초). 영상을 멈춰 둔 시간도 들어간다 */
+  staySeconds: number;
   lastPlayedAt: string | null;
   lastLeftAt: string | null;
 }
