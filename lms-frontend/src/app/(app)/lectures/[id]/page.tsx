@@ -139,7 +139,7 @@ export default function LecturePage() {
             (leftWhilePlaying ? (
               <p role="status" className="rounded-md bg-redpen-tint px-3 py-2 text-[13px] text-redpen">화면을 벗어나서 영상을 멈췄어요. 재생을 누르면 이어서 볼 수 있어요.</p>
             ) : (
-              <p className="text-[13px] text-ink-faint">재생 중에 다른 화면으로 가면 영상이 멈춰요. 벗어난 횟수와 이 화면에 머문 시간은 선생님이 볼 수 있어요.</p>
+              <p className="text-[13px] text-ink-faint">재생 중에 다른 화면으로 가면 영상이 멈춰요.</p>
             ))}
 
           {l.chapters.length > 0 && <Timeline chapters={l.chapters} now={now} onSeek={seek} />}
