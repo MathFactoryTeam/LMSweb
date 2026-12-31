@@ -79,7 +79,9 @@ export function PhotoUploader({
     setBusy(true);
     setError(null);
     try {
-      const files = await Promise.all(picked.map((p) => shrink(p.file)));
+      // 한 장씩 줄인다. 20장을 한꺼번에 펼치면 휴대폰 메모리가 모자라 화면이 꺼질 수 있다
+      const files: File[] = [];
+      for (const p of picked) files.push(await shrink(p.file));
       for (const f of files) {
         if (f.size > MAX_BYTES) throw new ApiError(400, "FILE_TOO_LARGE", "사진 한 장의 크기는 10MB 이하여야 해요.");
       }

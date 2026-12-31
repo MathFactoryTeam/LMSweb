@@ -207,7 +207,7 @@ function NewHomework({ classroomId, onCreated }: { classroomId: string; onCreate
           </Field>
           <Field label="사진 최대 장수">
             <Select value={form.maxPhotos} onChange={(e) => setForm({ ...form, maxPhotos: e.target.value })}>
-              {Array.from({ length: 10 }, (_, i) => (
+              {Array.from({ length: 20 }, (_, i) => (
                 <option key={i + 1} value={i + 1}>
                   {i + 1}장
                 </option>
