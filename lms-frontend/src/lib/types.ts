@@ -284,6 +284,15 @@ export interface CandidatePage {
   hasMore: boolean;
 }
 
+/** 관리자: 선생님 목록 한 줄 */
+export interface TeacherRow {
+  id: number;
+  loginId: string;
+  name: string;
+  email: string | null;
+  createdAt: string;
+}
+
 /** 관리자: 학생 기록 말소 화면 */
 export interface AdminStudentRow {
   id: number;

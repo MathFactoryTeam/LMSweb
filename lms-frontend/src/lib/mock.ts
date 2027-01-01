@@ -1,6 +1,6 @@
 // 목업 모드 (NEXT_PUBLIC_USE_MOCK=true): 백엔드 없이 화면을 확인하기 위한 가짜 API.
 // 실제 API 와 같은 경로, 같은 응답 형태를 흉내 낸다. 데이터는 메모리에만 있어 새로고침하면 처음으로 돌아간다.
-// 로그인: 학생 student1, 선생님 teacher1 (비밀번호는 아무거나)
+// 로그인: 학생 student1, 선생님 teacher1, 관리자 admin (비밀번호는 아무거나)
 
 import { ApiError } from "./api";
 import { youtubeId } from "./format";
@@ -27,6 +27,7 @@ import type {
   SubmissionRow,
   SubmissionView,
   TargetType,
+  TeacherRow,
   UploadTarget,
 } from "./types";
 
@@ -83,6 +84,7 @@ interface MockNotification extends NotificationView {
 }
 
 const teacher: Member = { id: 10, loginId: "teacher1", name: "박지훈", role: "TEACHER" };
+const admin: Member = { id: 1, loginId: "admin", name: "관리자", role: "ADMIN" };
 const studentNames = ["김민지", "이서준", "최하은", "정도윤", "강지우", "윤서연", "조현우", "한예린"];
 const students: Member[] = studentNames.map((name, i) => ({
   id: 20 + i,
@@ -95,7 +97,9 @@ const unassigned: Member[] = [
   { id: 30, loginId: "student9", name: "오지훈", role: "STUDENT" },
   { id: 31, loginId: "student10", name: "서유나", role: "STUDENT" },
 ];
-const members: Member[] = [teacher, ...students, ...unassigned];
+const members: Member[] = [admin, teacher, ...students, ...unassigned];
+const teacherEmails = new Map<number, string>([[teacher.id, "teacher1@example.com"]]);
+const joinedAt = new Map<number, string>();
 
 /** 실제 백엔드처럼 로그인 응답(Member)에는 번호를 넣지 않고 따로 둔다 */
 const phones = new Map<number, string>([...students, ...unassigned].map((s, i) => [s.id, `0101234${String(5670 + i).padStart(4, "0")}`]));
@@ -346,6 +350,16 @@ route("POST", "/classrooms", (_m, body) => {
   const classroom = { id: nextId++, name: body.name, teacherId: me.id, teacherName: me.name, deleted: false };
   classrooms.push(classroom);
   return { id: classroom.id, name: classroom.name, teacherId: me.id, teacherName: me.name };
+});
+route("PATCH", "/classrooms/:id", (m, body) => {
+  const me = currentMember();
+  const classroom = liveClassrooms().find((c) => c.id === Number(m[1]));
+  if (!classroom || me.role === "STUDENT") notFound();
+  classroom.name = String(body.name).trim();
+  homeworks.filter((h) => h.classroomId === classroom.id).forEach((h) => (h.classroomName = classroom.name));
+  signupRequests.filter((r) => r.classroomId === classroom.id).forEach((r) => (r.classroomName = classroom.name));
+  const { deleted: _deleted, ...rest } = classroom;
+  return rest;
 });
 route("DELETE", "/classrooms/:id", (m) => {
   const me = currentMember();
@@ -684,6 +698,36 @@ route("PATCH", "/notifications/read-all", () => {
     updated++;
   });
   return { updated };
+});
+
+route("PATCH", "/members/students/:id", (m, body) => {
+  const me = currentMember();
+  if (me.role === "STUDENT") fail(403, "FORBIDDEN", "권한이 없습니다.");
+  const student = members.find((x) => x.id === Number(m[1]) && x.role === "STUDENT") ?? notFound();
+  if (me.role === "TEACHER") myClassroomNames(student.id);
+  student.name = String(body.name).trim();
+  questions.filter((q) => q.studentId === student.id).forEach((q) => (q.studentName = student.name));
+  return student;
+});
+
+function requireAdmin() {
+  if (currentMember().role !== "ADMIN") fail(403, "FORBIDDEN", "권한이 없습니다.");
+}
+route("GET", "/members/teachers", (): TeacherRow[] => {
+  requireAdmin();
+  return members
+    .filter((t) => t.role === "TEACHER")
+    .sort((a, b) => a.name.localeCompare(b.name, "ko"))
+    .map((t) => ({ id: t.id, loginId: t.loginId, name: t.name, email: teacherEmails.get(t.id) ?? null, createdAt: joinedAt.get(t.id) ?? iso(-30 * DAY) }));
+});
+route("POST", "/members/teachers", (_m, body): Member => {
+  requireAdmin();
+  if (members.some((x) => x.loginId === body.loginId)) fail(409, "DUPLICATE_LOGIN_ID", "이미 사용 중인 아이디입니다.");
+  const created: Member = { id: nextId++, loginId: body.loginId, name: body.name, role: "TEACHER" };
+  members.push(created);
+  teacherEmails.set(created.id, body.email);
+  joinedAt.set(created.id, iso(0));
+  return created;
 });
 
 route("GET", "/admin/students", () => ({
