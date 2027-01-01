@@ -2,6 +2,7 @@
 
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type FormEvent } from "react";
+import { RenameForm } from "@/components/RenameForm";
 import { Button, ErrorNote, Field, Input, Loading, PageTitle, Sheet, TextLink, Textarea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { formatDateTime, formatPhone, isPhone } from "@/lib/format";
@@ -36,19 +37,20 @@ function StudentView() {
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [renaming, setRenaming] = useState(false);
 
   useEffect(() => {
     if (!isTeacher) router.replace("/");
   }, [isTeacher, router]);
 
+  const note = detail.data?.note;
   useEffect(() => {
-    const note = detail.data?.note;
     if (note) {
       setParentPhone(formatPhone(note.parentPhone));
       setMemo(note.memo ?? "");
       setSavedAt(note.updatedAt);
     }
-  }, [detail.data]);
+  }, [note]);
 
   if (!isTeacher) return <Loading />;
   if (detail.error) return <ErrorNote message={detail.error.status === 404 ? "내 반 학생이 아니거나 없는 학생이에요." : detail.error.message} />;
@@ -83,7 +85,30 @@ function StudentView() {
       <PageTitle title={`${s.name} 학생`} sub={<span className="num">{s.loginId}</span>} />
 
       <div className="grid gap-5 lg:grid-cols-[320px_1fr]">
-        <Sheet title="학생 정보" className="self-start">
+        <Sheet
+          title="학생 정보"
+          className="self-start"
+          action={
+            !renaming && (
+              <Button variant="ghost" small onClick={() => setRenaming(true)}>
+                이름 바꾸기
+              </Button>
+            )
+          }
+        >
+          {renaming && (
+            <div className="border-b border-line bg-paper">
+              <RenameForm
+                path={`/members/students/${s.id}`}
+                label="학생 이름"
+                current={s.name}
+                maxLength={50}
+                onClose={() => setRenaming(false)}
+                // 다시 불러오지 않고 이름만 바꿔서, 적고 있던 메모가 지워지지 않게 한다
+                onSaved={(name) => detail.setData({ ...s, name })}
+              />
+            </div>
+          )}
           <dl className="divide-y divide-line text-[14px]">
             <Row label="휴대폰">
               {s.phone ? (

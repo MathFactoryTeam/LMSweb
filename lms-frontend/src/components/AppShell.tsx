@@ -25,6 +25,7 @@ const icons = {
   classes: icon("M4 5h16v14H4zM4 9h16M9 9v10"),
   bell: icon("M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"),
   chat: icon("M4 5h16v11H9l-5 4z"),
+  teachers: icon("M12 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1"),
   erase: icon("M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"),
   approve: icon("M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M16 11l2 2 4-4"),
 };
@@ -48,8 +49,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           { href: "/classrooms", label: "반 관리", icon: icons.classes },
           { href: "/signup-requests", label: "가입 승인", icon: icons.approve, badge: dashboard.pendingSignupCount ?? 0 },
           { href: "/notifications", label: "알림", icon: icons.bell, badge: unread },
-          // 관리자만: 학생 기록 말소 (선생님은 반에서 내보내기만 할 수 있다)
-          ...(me.role === "ADMIN" ? [{ href: "/admin/students", label: "학생 기록", icon: icons.erase }] : []),
+          // 관리자만: 학생 이름 변경과 기록 말소 (선생님은 내 반 학생 화면에서 이름을 바꾼다), 선생님 추가
+          ...(me.role === "ADMIN"
+            ? [
+                { href: "/admin/students", label: "학생 기록", icon: icons.erase },
+                { href: "/admin/teachers", label: "선생님", icon: icons.teachers },
+              ]
+            : []),
         ];
 
   const isActive = (href: string) =>
@@ -115,7 +121,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <main className="mx-auto w-full max-w-5xl px-4 pt-6 pb-28 md:px-10 md:pt-10 md:pb-16">{children}</main>
 
       {/* 모바일: 아래쪽 탭 */}
-      <nav className={cx("fixed inset-x-0 bottom-0 z-10 grid border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden", items.length === 5 ? "grid-cols-5" : "grid-cols-4")}>
+      <nav className={cx("fixed inset-x-0 bottom-0 z-10 grid border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden", items.length === 6 ? "grid-cols-6" : "grid-cols-4")}>
         {items.map((item) => (
           <Link
             key={item.href}

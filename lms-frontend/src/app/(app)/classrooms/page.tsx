@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { RenameForm } from "@/components/RenameForm";
 import { Button, Empty, ErrorNote, Input, Loading, PageTitle, Sheet } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -13,12 +14,13 @@ export default function ClassroomsPage() {
   const { me, refresh } = useSession();
   const router = useRouter();
   const isTeacher = me.role !== "STUDENT";
-  // 반은 담당 선생님 계정으로만 만든다 (관리자는 모든 반을 보고 삭제만 할 수 있다)
+  // 반은 담당 선생님 계정으로만 만든다 (관리자는 모든 반을 보고 이름을 바꾸거나 삭제할 수 있다)
   const canCreate = me.role === "TEACHER";
   const list = useApi<Classroom[]>("/classrooms");
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<number | null>(null);
+  const [renaming, setRenaming] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function create(e: FormEvent) {
@@ -85,12 +87,32 @@ export default function ClassroomsPage() {
                     <p className="truncate text-[16px] font-semibold">{c.name}</p>
                     <p className="text-[13px] text-ink-soft">{c.teacherName} 선생님</p>
                   </Link>
-                  {isTeacher && confirming !== c.id && (
-                    <Button variant="ghost" onClick={() => setConfirming(c.id)} className="text-redpen hover:bg-redpen-tint">
-                      삭제
-                    </Button>
+                  {isTeacher && confirming !== c.id && renaming !== c.id && (
+                    <div className="flex shrink-0">
+                      <Button variant="ghost" onClick={() => { setRenaming(c.id); setConfirming(null); }} aria-label={`${c.name} 이름 바꾸기`}>
+                        이름 바꾸기
+                      </Button>
+                      <Button variant="ghost" onClick={() => { setConfirming(c.id); setRenaming(null); }} className="text-redpen hover:bg-redpen-tint">
+                        삭제
+                      </Button>
+                    </div>
                   )}
                 </div>
+                {renaming === c.id && (
+                  <div className="border-t border-dashed border-line bg-paper">
+                    <RenameForm
+                      path={`/classrooms/${c.id}`}
+                      label="반 이름"
+                      current={c.name}
+                      maxLength={100}
+                      onClose={() => setRenaming(null)}
+                      onSaved={async () => {
+                        await list.reload();
+                        refresh();
+                      }}
+                    />
+                  </div>
+                )}
                 {confirming === c.id && (
                   <div className="flex flex-col gap-3 border-t border-dashed border-line bg-redpen-tint/50 px-5 py-3 sm:flex-row sm:items-center">
                     <p className="flex-1 text-[13px] text-ink">

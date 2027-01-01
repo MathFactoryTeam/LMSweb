@@ -49,7 +49,7 @@ export default function LoginPage() {
         </Button>
         {USE_MOCK && (
           <p className="rounded-md bg-marker-soft px-3 py-2 text-[12px] text-ink-soft">
-            목업 모드: 학생은 student1, 선생님은 teacher1 (비밀번호는 아무거나)
+            목업 모드: 학생은 student1, 선생님은 teacher1, 관리자는 admin (비밀번호는 아무거나)
           </p>
         )}
       </form>

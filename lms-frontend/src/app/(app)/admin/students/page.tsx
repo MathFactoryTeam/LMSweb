@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { RenameForm } from "@/components/RenameForm";
 import { Button, Empty, ErrorNote, Input, Loading, PageTitle, Sheet } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
@@ -9,7 +10,7 @@ import type { AdminStudentPage, AdminStudentRow, ErasureResult } from "@/lib/typ
 import { useApi } from "@/lib/useApi";
 
 /**
- * 관리자: 학생 기록 말소.
+ * 관리자: 학생 이름 바꾸기와 기록 말소. 말소하면
  * 계정, 숙제 제출과 사진, 질문, 알림, 선생님 메모, 가입 요청을 모두 지운다. 되돌릴 수 없다.
  * 실수를 막기 위해 학생 아이디를 직접 입력해야 지울 수 있다 (서버도 같은 확인을 한다).
  */
@@ -19,6 +20,7 @@ export default function AdminStudentsPage() {
   const [search, setSearch] = useState("");
   const list = useApi<AdminStudentPage>(me.role === "ADMIN" ? `/admin/students?query=${encodeURIComponent(search)}` : null);
   const [target, setTarget] = useState<AdminStudentRow | null>(null);
+  const [renaming, setRenaming] = useState<number | null>(null);
   const [confirmText, setConfirmText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +43,7 @@ export default function AdminStudentsPage() {
   }
 
   function open(row: AdminStudentRow) {
+    setRenaming(null);
     setTarget(row);
     setConfirmText("");
     setError(null);
@@ -72,8 +75,8 @@ export default function AdminStudentsPage() {
   return (
     <>
       <PageTitle
-        title="학생 기록 말소"
-        sub="학생 계정과 모든 기록을 완전히 지워요. 선생님 계정으로는 할 수 없고, 지운 뒤에는 되돌릴 수 없어요."
+        title="학생 기록"
+        sub="학생 이름을 바꾸거나, 계정과 모든 기록을 완전히 지워요. 지운 기록은 되돌릴 수 없어요."
       />
 
       <Sheet className="mb-5">
@@ -97,7 +100,7 @@ export default function AdminStudentsPage() {
           <ul>
             {list.data.items.map((s) => (
               <li key={s.id} className="border-b border-line last:border-b-0">
-                <div className="flex items-center gap-3 px-5 py-4">
+                <div className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center sm:gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[16px] font-semibold">
                       {s.name} <span className="text-[13px] font-normal text-ink-soft">({s.loginId})</span>
@@ -106,12 +109,32 @@ export default function AdminStudentsPage() {
                       {s.classroomNames.length > 0 ? s.classroomNames.join(", ") : "다니는 반 없음"} · 가입 {formatDateTime(s.createdAt)}
                     </p>
                   </div>
-                  {target?.id !== s.id && (
-                    <Button variant="ghost" onClick={() => open(s)} className="text-redpen hover:bg-redpen-tint">
-                      기록 말소
-                    </Button>
+                  {target?.id !== s.id && renaming !== s.id && (
+                    <div className="-ml-4 flex shrink-0 sm:ml-0">
+                      <Button variant="ghost" onClick={() => { setRenaming(s.id); setTarget(null); setDone(null); }} aria-label={`${s.name} 이름 바꾸기`}>
+                        이름 바꾸기
+                      </Button>
+                      <Button variant="ghost" onClick={() => open(s)} className="text-redpen hover:bg-redpen-tint">
+                        기록 말소
+                      </Button>
+                    </div>
                   )}
                 </div>
+                {renaming === s.id && (
+                  <div className="border-t border-dashed border-line bg-paper">
+                    <RenameForm
+                      path={`/members/students/${s.id}`}
+                      label="학생 이름"
+                      current={s.name}
+                      maxLength={50}
+                      onClose={() => setRenaming(null)}
+                      onSaved={async (name) => {
+                        await list.reload();
+                        setDone(`${s.name}(${s.loginId}) 학생의 이름을 ${name}(으)로 바꿨어요.`);
+                      }}
+                    />
+                  </div>
+                )}
                 {target?.id === s.id && (
                   <div className="flex flex-col gap-3 border-t border-dashed border-line bg-redpen-tint/50 px-5 py-4">
                     <p className="text-[13px] text-ink">
