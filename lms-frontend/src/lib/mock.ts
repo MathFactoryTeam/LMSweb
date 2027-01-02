@@ -201,7 +201,7 @@ const questions: MockQuestion[] = [
     id: 301, category: "HOMEWORK", classroomId: 1, homeworkId: 101, lectureId: null, lectureTitle: null, videoSeconds: null, studentId: 20, studentName: "김민지",
     title: "7번 판별식이 음수면 어떻게 쓰나요?", content: "판별식이 -8이 나왔는데 답을 '해 없음'이라고 쓰면 되나요?",
     status: "ANSWERED", createdAt: iso(-6 * HOUR),
-    answers: [{ id: 401, teacherName: teacher.name, content: "네, 실수 범위에서는 '실근이 없다'라고 쓰면 돼요. 판별식 계산 과정도 같이 적어 주세요.", createdAt: iso(-5 * HOUR) }],
+    answers: [{ id: 401, teacherName: teacher.name, content: "네, 실수 범위에서는 '실근이 없다'라고 쓰면 돼요. 판별식 계산 과정도 같이 적어 주세요.", createdAt: iso(-5 * HOUR), seenAt: null, seenTracked: true }],
   },
   {
     id: 302, category: "HOMEWORK", classroomId: 1, homeworkId: 103, lectureId: null, lectureTitle: null, videoSeconds: null, studentId: 22, studentName: "최하은",
@@ -478,7 +478,7 @@ route("GET", "/lectures/:id/questions", (m) => {
   return questions
     .filter((q) => q.lectureId === lectureId && (me.role !== "STUDENT" || q.studentId === me.id))
     .sort((a, b) => (a.videoSeconds ?? Infinity) - (b.videoSeconds ?? Infinity))
-    .map(({ content: _c, answers: _a, classroomId: _cl, lectureTitle: _t, ...q }) => q);
+    .map(({ content: _c, answers, classroomId: _cl, lectureTitle: _t, ...q }) => ({ ...q, unseenAnswerCount: unseen(answers) }));
 });
 route("PUT", "/lectures/:id", (m, body): Lecture => {
   const lecture = lectures.find((l) => l.id === Number(m[1])) ?? notFound();
@@ -642,12 +642,17 @@ route("PUT", "/submissions/:id/feedback", (m, body) => {
   return s.feedback;
 });
 
+const unseen = (answers: AnswerView[]) => answers.filter((a) => a.seenTracked && !a.seenAt).length;
+route("POST", "/questions/:id/answers/seen", (m, body) => {
+  const q = questions.find((x) => x.id === Number(m[1])) ?? notFound();
+  for (const a of q.answers) if (a.id <= body.lastAnswerId && !a.seenAt) a.seenAt = iso(0);
+});
 route("GET", "/classrooms/:id/questions", (m) => {
   const me = currentMember();
   const list: QuestionSummary[] = questions
     .filter((q) => q.classroomId === Number(m[1]) && (me.role !== "STUDENT" || q.studentId === me.id))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .map(({ content: _c, answers: _a, classroomId: _cl, ...q }) => q);
+    .map(({ content: _c, answers, classroomId: _cl, ...q }) => ({ ...q, unseenAnswerCount: unseen(answers) }));
   return { content: list, page: 0, size: 20, totalElements: list.length, totalPages: 1 };
 });
 route("POST", "/classrooms/:id/questions", (m, body) => {
@@ -670,7 +675,7 @@ route("GET", "/questions/:id", (m) => {
 });
 route("POST", "/questions/:id/answers", (m, body) => {
   const q = questions.find((x) => x.id === Number(m[1])) ?? notFound();
-  const answer = { id: nextId++, teacherName: teacher.name, content: body.content, createdAt: iso(0) };
+  const answer: AnswerView = { id: nextId++, teacherName: teacher.name, content: body.content, createdAt: iso(0), seenAt: null, seenTracked: true };
   q.answers.push(answer);
   q.status = "ANSWERED";
   notify(q.studentId, "ANSWER_CREATED", "QUESTION", q.id, `질문 '${q.title}'에 답변이 달렸습니다.`);

@@ -1,8 +1,8 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useState, type FormEvent } from "react";
-import { Button, ErrorNote, Loading, PageTitle, Sheet, TextLink, Textarea } from "@/components/ui";
+import { useEffect, useState, type FormEvent } from "react";
+import { Button, cx, ErrorNote, Loading, PageTitle, Sheet, TextLink, Textarea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { formatClock, formatDateTime, questionCategoryLabel } from "@/lib/format";
 import { useSession } from "@/lib/session";
@@ -16,6 +16,21 @@ export default function QuestionPage() {
   const [answer, setAnswer] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // 학생이 답변을 화면에서 실제로 봤을 때만 확인한 것으로 남긴다 (뒤에 열어 둔 탭은 앞으로 가져올 때)
+  const unseen = me.role === "STUDENT" ? question.data?.answers.filter((a) => !a.seenAt) : undefined;
+  const lastUnseenId = unseen?.length ? Math.max(...unseen.map((a) => a.id)) : null;
+  useEffect(() => {
+    if (lastUnseenId === null) return;
+    const mark = () => {
+      if (document.visibilityState !== "visible") return;
+      document.removeEventListener("visibilitychange", mark);
+      api(`/questions/${id}/answers/seen`, { method: "POST", body: { lastAnswerId: lastUnseenId } }).catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", mark);
+    mark();
+    return () => document.removeEventListener("visibilitychange", mark);
+  }, [id, lastUnseenId]);
 
   if (question.error) return <ErrorNote message={question.error.message} />;
   if (!question.data) return <Loading />;
@@ -66,6 +81,11 @@ export default function QuestionPage() {
               <p className="text-[15px] whitespace-pre-line">{a.content}</p>
               <p className="mt-2 text-[12px] text-ink-faint">
                 {a.teacherName} 선생님, {formatDateTime(a.createdAt)}
+                {me.role !== "STUDENT" && (
+                  <span className={cx("ml-2 font-medium", a.seenAt ? "text-check" : a.seenTracked ? "text-pen" : "text-ink-faint")}>
+                    {a.seenAt ? `학생 확인 ${formatDateTime(a.seenAt)}` : a.seenTracked ? "학생이 아직 확인 안 함" : "확인 기록 없음"}
+                  </span>
+                )}
               </p>
             </div>
           </Sheet>

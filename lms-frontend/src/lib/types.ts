@@ -131,6 +131,8 @@ export interface QuestionSummary {
   lectureId: number | null;
   videoSeconds: number | null;
   createdAt: string;
+  /** 학생이 아직 확인하지 않은 답변 수 */
+  unseenAnswerCount: number;
 }
 
 export interface AnswerView {
@@ -138,6 +140,10 @@ export interface AnswerView {
   teacherName: string;
   content: string;
   createdAt: string;
+  /** 학생이 처음 확인한 시각 */
+  seenAt: string | null;
+  /** false 이고 seenAt 도 없으면 확인 기록이 생기기 전의 옛 답변이라 알 수 없다 */
+  seenTracked: boolean;
 }
 
 export interface QuestionDetail {

@@ -343,6 +343,7 @@ function Questions({ classroomId, homeworks }: { classroomId: string; homeworks:
                   ) : (
                     <span className="ml-2 font-medium text-check">답변 완료</span>
                   )}
+                  {!isStudent && q.unseenAnswerCount > 0 && <span className="ml-2 font-medium text-pen">학생 확인 전</span>}
                 </p>
               </Link>
             </li>
