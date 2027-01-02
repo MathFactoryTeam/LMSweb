@@ -3,6 +3,7 @@
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { RenameForm } from "@/components/RenameForm";
+import { ResetPasswordConfirm } from "@/components/ResetPasswordConfirm";
 import { Button, ErrorNote, Field, Input, Loading, PageTitle, Sheet, TextLink, Textarea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { formatDateTime, formatPhone, isPhone } from "@/lib/format";
@@ -38,6 +39,8 @@ function StudentView() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [newPassword, setNewPassword] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isTeacher) router.replace("/");
@@ -122,6 +125,24 @@ function StudentView() {
             <Row label="반">{s.classroomNames.join(", ")}</Row>
             <Row label="보호자 동의">{s.guardianConsentAt ? formatDateTime(s.guardianConsentAt) + " 확인" : <span className="text-ink-faint">기록 없음</span>}</Row>
           </dl>
+          <div className="border-t border-line">
+            {resetting ? (
+              <div className="bg-paper">
+                <ResetPasswordConfirm studentId={s.id} studentName={s.name} onDone={setNewPassword} onClose={() => setResetting(false)} />
+              </div>
+            ) : (
+              <div className="space-y-2 px-5 py-3">
+                <Button variant="secondary" small onClick={() => { setResetting(true); setNewPassword(null); }}>
+                  비밀번호 초기화
+                </Button>
+                {newPassword && (
+                  <p role="status" className="text-[13px] text-check">
+                    비밀번호를 <b className="num">{newPassword}</b> 로 초기화했어요. 학생에게 알려 주고, 로그인한 뒤 내 정보에서 바꾸게 해 주세요.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
           <p className="border-t border-line px-5 py-3 text-[12px] text-ink-faint">휴대폰 번호는 학생이 내 정보에서 직접 바꿔요.</p>
         </Sheet>
 

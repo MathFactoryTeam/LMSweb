@@ -715,6 +715,15 @@ route("PATCH", "/members/students/:id", (m, body) => {
   return student;
 });
 
+// 목업은 로그인할 때 비밀번호를 확인하지 않으므로 응답만 흉내 낸다
+route("POST", "/members/students/:id/password-reset", (m) => {
+  const me = currentMember();
+  if (me.role === "STUDENT") fail(403, "FORBIDDEN", "권한이 없습니다.");
+  const student = members.find((x) => x.id === Number(m[1]) && x.role === "STUDENT") ?? notFound();
+  if (me.role === "TEACHER") myClassroomNames(student.id);
+  return { password: "a1234567" };
+});
+
 function requireAdmin() {
   if (currentMember().role !== "ADMIN") fail(403, "FORBIDDEN", "권한이 없습니다.");
 }
