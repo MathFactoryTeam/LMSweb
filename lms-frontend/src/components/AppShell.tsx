@@ -6,6 +6,7 @@ import { useEffect, type ReactNode } from "react";
 import { api, USE_MOCK } from "@/lib/api";
 import { disablePush } from "@/lib/push";
 import { useSession } from "@/lib/session";
+import { PasswordResetNotice } from "./PasswordResetNotice";
 import { cx } from "./ui";
 
 interface NavItem {
@@ -81,6 +82,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[232px_1fr]">
+      <PasswordResetNotice />
       {/* 데스크톱: 왼쪽 메뉴 */}
       <aside className="sticky top-0 hidden h-dvh flex-col border-r border-line bg-surface md:flex">
         <Link href="/" className="px-6 pt-6 pb-5">

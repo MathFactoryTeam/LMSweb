@@ -7,6 +7,8 @@ export interface Member {
   loginId: string;
   name: string;
   role: Role;
+  /** 선생님이 초기화한 비밀번호를 아직 쓰고 있다 */
+  passwordReset?: boolean;
 }
 
 export interface Classroom {

@@ -137,7 +137,7 @@ function StudentView() {
                 </Button>
                 {newPassword && (
                   <p role="status" className="text-[13px] text-check">
-                    비밀번호를 <b className="num">{newPassword}</b> 로 초기화했어요. 학생에게 알려 주고, 로그인한 뒤 내 정보에서 바꾸게 해 주세요.
+                    비밀번호를 <b className="num">{newPassword}</b> 로 초기화했어요. 학생에게 알려 주세요. 로그인하면 바꾸라는 안내가 떠요.
                   </p>
                 )}
               </div>

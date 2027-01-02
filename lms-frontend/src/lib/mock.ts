@@ -505,6 +505,8 @@ route("PATCH", "/me/profile", (_m, body): Profile => {
 });
 route("PATCH", "/auth/password", (_m, body) => {
   if (!body?.currentPassword) fail(400, "INVALID_PASSWORD", "현재 비밀번호가 올바르지 않습니다.");
+  if (body.currentPassword === body.newPassword) fail(400, "INVALID_INPUT", "지금 비밀번호와 다른 비밀번호를 적어 주세요.");
+  currentMember().passwordReset = false;
 });
 
 // 선생님 전용 학생 화면 (실제 서버: 학생이면 403, 내 반 학생이 아니면 404)
@@ -721,6 +723,7 @@ route("POST", "/members/students/:id/password-reset", (m) => {
   if (me.role === "STUDENT") fail(403, "FORBIDDEN", "권한이 없습니다.");
   const student = members.find((x) => x.id === Number(m[1]) && x.role === "STUDENT") ?? notFound();
   if (me.role === "TEACHER") myClassroomNames(student.id);
+  student.passwordReset = true;
   return { password: "a1234567" };
 });
 
