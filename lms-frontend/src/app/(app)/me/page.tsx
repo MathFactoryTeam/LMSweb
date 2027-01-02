@@ -5,7 +5,7 @@ import { PushSettings } from "@/components/PushSettings";
 import { Button, ErrorNote, Field, Input, Loading, PageTitle, Sheet } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { formatPhone, isMobile } from "@/lib/format";
-import type { Profile } from "@/lib/types";
+import type { Profile, Role } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
 /**
@@ -39,7 +39,7 @@ export default function MePage() {
         </Sheet>
         {profile.data.role === "TEACHER" && <PushSettings />}
         <PhoneForm profile={profile.data} onSaved={profile.setData} />
-        <PasswordForm />
+        <PasswordForm role={profile.data.role} />
       </div>
     </>
   );
@@ -91,17 +91,18 @@ function PhoneForm({ profile, onSaved }: { profile: Profile; onSaved: (p: Profil
   );
 }
 
-function PasswordForm() {
+function PasswordForm({ role }: { role: Role }) {
   const [form, setForm] = useState({ current: "", next: "", check: "" });
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const mismatch = form.check.length > 0 && form.next !== form.check;
+  const matched = form.check.length > 0 && form.next === form.check;
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    if (mismatch) return;
+    if (!matched) return;
     setBusy(true);
     setError(null);
     setMessage(null);
@@ -119,19 +120,19 @@ function PasswordForm() {
   return (
     <Sheet title="비밀번호 바꾸기">
       <form onSubmit={save} className="grid gap-3 px-5 py-4 sm:max-w-sm">
-        <Field label="지금 비밀번호">
+        <Field label="지금 비밀번호" hint={role === "STUDENT" ? "잊어버렸다면 선생님께 초기화해 달라고 말해 주세요." : undefined}>
           <Input type="password" value={form.current} onChange={set("current")} required autoComplete="current-password" />
         </Field>
         <Field label="새 비밀번호" hint="8자 이상">
           <Input type="password" value={form.next} onChange={set("next")} minLength={8} maxLength={64} required autoComplete="new-password" />
         </Field>
-        <Field label="새 비밀번호 확인" error={mismatch ? "새 비밀번호가 서로 다릅니다." : null}>
+        <Field label="새 비밀번호 확인" hint={matched ? "새 비밀번호와 일치해요." : "새 비밀번호를 한 번 더 적어 주세요."} error={mismatch ? "새 비밀번호가 서로 다릅니다." : null}>
           <Input type="password" value={form.check} onChange={set("check")} required autoComplete="new-password" />
         </Field>
         <ErrorNote message={error} />
         {message && <p className="text-[13px] text-check">{message}</p>}
         <div>
-          <Button type="submit" disabled={busy || mismatch}>
+          <Button type="submit" disabled={busy || !matched}>
             {busy ? "바꾸는 중" : "비밀번호 바꾸기"}
           </Button>
         </div>

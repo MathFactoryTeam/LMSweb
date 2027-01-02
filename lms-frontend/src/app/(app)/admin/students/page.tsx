@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { RenameForm } from "@/components/RenameForm";
+import { ResetPasswordConfirm } from "@/components/ResetPasswordConfirm";
 import { Button, Empty, ErrorNote, Input, Loading, PageTitle, Sheet } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
@@ -10,7 +11,7 @@ import type { AdminStudentPage, AdminStudentRow, ErasureResult } from "@/lib/typ
 import { useApi } from "@/lib/useApi";
 
 /**
- * 관리자: 학생 이름 바꾸기와 기록 말소. 말소하면
+ * 관리자: 학생 이름 바꾸기, 비밀번호 초기화, 기록 말소. 말소하면
  * 계정, 숙제 제출과 사진, 질문, 알림, 선생님 메모, 가입 요청을 모두 지운다. 되돌릴 수 없다.
  * 실수를 막기 위해 학생 아이디를 직접 입력해야 지울 수 있다 (서버도 같은 확인을 한다).
  */
@@ -21,6 +22,7 @@ export default function AdminStudentsPage() {
   const list = useApi<AdminStudentPage>(me.role === "ADMIN" ? `/admin/students?query=${encodeURIComponent(search)}` : null);
   const [target, setTarget] = useState<AdminStudentRow | null>(null);
   const [renaming, setRenaming] = useState<number | null>(null);
+  const [resetting, setResetting] = useState<number | null>(null);
   const [confirmText, setConfirmText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +46,7 @@ export default function AdminStudentsPage() {
 
   function open(row: AdminStudentRow) {
     setRenaming(null);
+    setResetting(null);
     setTarget(row);
     setConfirmText("");
     setError(null);
@@ -76,7 +79,7 @@ export default function AdminStudentsPage() {
     <>
       <PageTitle
         title="학생 기록"
-        sub="학생 이름을 바꾸거나, 계정과 모든 기록을 완전히 지워요. 지운 기록은 되돌릴 수 없어요."
+        sub="학생 이름을 바꾸고, 비밀번호를 초기화하고, 계정과 모든 기록을 완전히 지울 수 있어요. 지운 기록은 되돌릴 수 없어요."
       />
 
       <Sheet className="mb-5">
@@ -109,10 +112,13 @@ export default function AdminStudentsPage() {
                       {s.classroomNames.length > 0 ? s.classroomNames.join(", ") : "다니는 반 없음"} · 가입 {formatDateTime(s.createdAt)}
                     </p>
                   </div>
-                  {target?.id !== s.id && renaming !== s.id && (
+                  {target?.id !== s.id && renaming !== s.id && resetting !== s.id && (
                     <div className="-ml-4 flex shrink-0 sm:ml-0">
-                      <Button variant="ghost" onClick={() => { setRenaming(s.id); setTarget(null); setDone(null); }} aria-label={`${s.name} 이름 바꾸기`}>
+                      <Button variant="ghost" onClick={() => { setRenaming(s.id); setResetting(null); setTarget(null); setDone(null); }} aria-label={`${s.name} 이름 바꾸기`}>
                         이름 바꾸기
+                      </Button>
+                      <Button variant="ghost" onClick={() => { setResetting(s.id); setRenaming(null); setTarget(null); setDone(null); }} aria-label={`${s.name} 비밀번호 초기화`}>
+                        비밀번호 초기화
                       </Button>
                       <Button variant="ghost" onClick={() => open(s)} className="text-redpen hover:bg-redpen-tint">
                         기록 말소
@@ -120,6 +126,18 @@ export default function AdminStudentsPage() {
                     </div>
                   )}
                 </div>
+                {resetting === s.id && (
+                  <div className="border-t border-dashed border-line bg-paper">
+                    <ResetPasswordConfirm
+                      studentId={s.id}
+                      studentName={s.name}
+                      onClose={() => setResetting(null)}
+                      onDone={(password) =>
+                        setDone(`${s.name}(${s.loginId}) 학생의 비밀번호를 ${password} 로 초기화했어요. 학생에게 알려 주고, 로그인한 뒤 내 정보에서 바꾸게 해 주세요.`)
+                      }
+                    />
+                  </div>
+                )}
                 {renaming === s.id && (
                   <div className="border-t border-dashed border-line bg-paper">
                     <RenameForm
