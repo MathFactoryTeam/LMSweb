@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { api, USE_MOCK } from "@/lib/api";
+import { disablePush } from "@/lib/push";
 import { useSession } from "@/lib/session";
 import { cx } from "./ui";
 
@@ -31,7 +32,7 @@ const icons = {
 };
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { me, dashboard } = useSession();
+  const { me, dashboard, refresh } = useSession();
   const pathname = usePathname();
   const router = useRouter();
   const unread = dashboard.unreadNotificationCount;
@@ -61,7 +62,19 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isActive = (href: string) =>
     href === "/" ? pathname === "/" : pathname.startsWith(href) || (href === "/classrooms" && pathname.startsWith("/students"));
 
+  // 휴대폰 알림을 눌러 들어온 경우 (?n=알림번호): 사이트 알림도 읽은 것으로 바꾼다
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const notificationId = url.searchParams.get("n");
+    if (!notificationId || !/^\d+$/.test(notificationId)) return;
+    url.searchParams.delete("n");
+    window.history.replaceState(null, "", url.pathname + url.search);
+    api(`/notifications/${notificationId}/read`, { method: "PATCH" }).then(refresh).catch(() => undefined);
+  }, [pathname, refresh]);
+
   async function logout() {
+    // 로그아웃한 기기로는 알림을 보내지 않는다
+    if (me.role === "TEACHER") await disablePush().catch(() => undefined);
     await api("/auth/logout", { method: "POST" }).catch(() => undefined);
     router.replace("/login");
   }

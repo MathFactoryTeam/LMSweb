@@ -6,6 +6,18 @@ import { AuthFrame } from "@/components/AuthFrame";
 import { Button, ErrorNote, Field, Input, TextLink } from "@/components/ui";
 import { api, ApiError, USE_MOCK } from "@/lib/api";
 
+/** 로그인 뒤 돌아갈 화면. 다른 사이트로 보내는 주소는 무시한다 */
+function nextPath(): string {
+  const next = new URLSearchParams(window.location.search).get("next");
+  if (!next) return "/";
+  try {
+    const url = new URL(next, window.location.origin);
+    return url.origin === window.location.origin && url.pathname !== "/login" ? url.pathname + url.search : "/";
+  } catch {
+    return "/";
+  }
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [loginId, setLoginId] = useState("");
@@ -19,7 +31,7 @@ export default function LoginPage() {
     setError(null);
     try {
       await api("/auth/login", { method: "POST", body: { loginId, password } });
-      router.replace("/");
+      router.replace(nextPath());
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.");
       setPending(false);

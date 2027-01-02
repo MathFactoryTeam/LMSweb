@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { PushSettings } from "@/components/PushSettings";
 import { Button, ErrorNote, Field, Input, Loading, PageTitle, Sheet } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { formatPhone, isMobile } from "@/lib/format";
@@ -8,7 +9,7 @@ import type { Profile } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
 /**
- * 내 정보: 휴대폰 번호와 비밀번호를 바꾼다.
+ * 내 정보: 휴대폰 번호와 비밀번호를 바꾼다. 선생님은 휴대폰 알림도 여기서 켠다.
  * 이름과 반은 선생님이 승인한 값이라 여기서 바꾸지 않는다.
  */
 export default function MePage() {
@@ -36,6 +37,7 @@ export default function MePage() {
             <p className="border-t border-line px-5 py-3 text-[12px] text-ink-faint">이름이나 반을 바꾸려면 선생님께 말해 주세요.</p>
           )}
         </Sheet>
+        {profile.data.role === "TEACHER" && <PushSettings />}
         <PhoneForm profile={profile.data} onSaved={profile.setData} />
         <PasswordForm />
       </div>

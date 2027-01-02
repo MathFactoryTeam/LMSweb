@@ -190,6 +190,15 @@ export interface NotificationView {
   createdAt: string;
 }
 
+/** 선생님 휴대폰 알림 설정. publicKey 는 기기를 등록할 때 쓰는 서버 공개 키 */
+export interface PushSettings {
+  publicKey: string;
+  questionOn: boolean;
+  submissionOn: boolean;
+  signupOn: boolean;
+  showDetail: boolean;
+}
+
 export interface SignupRequestView {
   id: number;
   loginId: string;

@@ -741,6 +741,14 @@ route("GET", "/admin/students", () => ({
 }));
 route("DELETE", "/admin/students/:id", () => ({ submissions: 0, photos: 0, questions: 0, notifications: 0 }));
 
+const pushSettings = { publicKey: "", questionOn: true, submissionOn: true, signupOn: false, showDetail: false };
+route("GET", "/push/settings", () => pushSettings);
+route("PUT", "/push/settings", (_m, body) => Object.assign(pushSettings, body));
+route("POST", "/push/devices", () => undefined);
+route("POST", "/push/devices/status", () => ({ registered: true }));
+route("POST", "/push/devices/remove", () => undefined);
+route("POST", "/push/devices/test", () => undefined);
+
 route("GET", "/signup-requests", () =>
   signupRequests.filter((r) => r.status === "PENDING").map(({ password: _p, ...r }) => r));
 route("POST", "/signup-requests/:id/approve", (m) => {

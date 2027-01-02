@@ -32,7 +32,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setError(null);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
-        router.replace("/login");
+        // 다시 로그인하면 보던 화면으로 돌아온다 (휴대폰 알림을 눌러 들어왔을 때 특히 필요하다)
+        // 확인이 겹쳐 두 번 불려도 이미 로그인 화면이면 돌아갈 주소를 덮어쓰지 않는다
+        if (window.location.pathname === "/login") return;
+        const here = window.location.pathname + window.location.search;
+        router.replace(here === "/" ? "/login" : `/login?next=${encodeURIComponent(here)}`);
         return;
       }
       setError(e instanceof ApiError ? e.message : "서버에 연결하지 못했습니다.");

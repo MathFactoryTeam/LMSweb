@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Button, Empty, ErrorNote, Loading, PageTitle, Sheet, cx } from "@/components/ui";
+import { Button, Empty, ErrorNote, Loading, PageTitle, Sheet, TextLink, cx } from "@/components/ui";
 import { api } from "@/lib/api";
 import { formatRelative } from "@/lib/format";
 import { useSession } from "@/lib/session";
@@ -44,7 +44,16 @@ export default function NotificationsPage() {
     <>
       <PageTitle
         title="알림"
-        sub={me.role === "STUDENT" ? "피드백과 답변 소식이 여기에 모여요." : "제출, 질문, 가입 요청이 들어오면 메일로도 보내 드려요."}
+        sub={
+          me.role === "STUDENT" ? (
+            "피드백과 답변 소식이 여기에 모여요."
+          ) : (
+            <>
+              제출, 질문, 가입 요청이 여기에 모여요.
+              {me.role === "TEACHER" && <> <TextLink href="/me">휴대폰으로 알림 받기</TextLink></>}
+            </>
+          )
+        }
         action={hasUnread && <Button variant="secondary" onClick={readAll}>모두 읽음</Button>}
       />
       <ErrorNote message={list.error?.message} />
